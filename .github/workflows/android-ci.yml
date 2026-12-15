@@ -32,6 +32,8 @@ jobs:
         run: ./gradlew testDebugUnitTest
 
       - name: Assemble Debug APK
+        env:
+          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
         run: ./gradlew assembleDebug
 
       - name: Upload Debug APK artifact
@@ -56,7 +58,7 @@ jobs:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.GITHUB_OAUTH_CLIENT_ID }}
+          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
         run: ./gradlew assembleRelease
 
       - name: Publish GitHub Release with SHA-256
