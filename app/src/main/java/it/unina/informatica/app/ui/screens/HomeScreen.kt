@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Refresh
@@ -52,6 +53,7 @@ import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.ApkDownloadState
+import it.unina.informatica.app.ui.components.BetaBadge
 import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.SectionHeader
@@ -75,6 +77,8 @@ fun HomeScreen(
     onOpenAgenda: () -> Unit,
     onOpenStatus: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onOpenBetaFeedback: () -> Unit,
+    onDismissBetaBanner: () -> Unit,
 ) {
     val todayNum = remember { ContentHelpers.todayDayNumber() }
     val todayLessons = remember(schedule, profile.year, profile.channel, todayNum) {
@@ -125,11 +129,20 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "UNINA Informatica",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "UNINA Informatica",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (BuildConfig.IS_BETA) BetaBadge()
+                    }
                     val fileCountDisplay = allFiles.size.takeIf { it > 0 }
                         ?: catalog.filesCompact.rows.size.takeIf { it > 0 }
                         ?: catalog.stats.totalFiles
@@ -150,6 +163,52 @@ fun HomeScreen(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Aggiorna")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Banner programma Beta tester (chiudibile)
+        if (BuildConfig.IS_BETA && !profile.betaBannerDismissed) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.BugReport,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                "Versione Beta (v${BuildConfig.VERSION_NAME})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            "Stai provando l'anteprima per studenti tester. Se noti errori grafici, crash o hai idee, inviaci una segnalazione!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onOpenBetaFeedback) {
+                                Text("Segnala bug / Feedback")
+                            }
+                            TextButton(onClick = onDismissBetaBanner) {
+                                Text("Nascondi")
+                            }
                         }
                     }
                 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Map
@@ -34,11 +35,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CommunityPayload
 import it.unina.informatica.app.data.model.DietiStatusPayload
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.CareerSummary
+import it.unina.informatica.app.ui.components.BetaBadge
 import it.unina.informatica.app.ui.components.SectionHeader
 import it.unina.informatica.app.ui.components.StatusPill
 import it.unina.informatica.app.ui.components.SystemIntents
@@ -56,6 +59,7 @@ fun HubScreen(
     onOpenPomodoro: () -> Unit,
     onOpenFlashcards: (CatalogFile) -> Unit,
     onOpenCommunity: () -> Unit,
+    onOpenBetaFeedback: () -> Unit,
     onOpenStatus: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -67,7 +71,13 @@ fun HubScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Carriera, Campus & Strumenti", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Carriera, Campus & Strumenti", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (BuildConfig.IS_BETA) BetaBadge()
+            }
         }
 
         item { SectionHeader(title = "Carriera & Studio") }
@@ -143,6 +153,17 @@ fun HubScreen(
                     }
                     StatusPill(status = dietiStatus.status, label = dietiStatus.label)
                 }
+            }
+        }
+
+        if (BuildConfig.IS_BETA) {
+            item {
+                HubRowCard(
+                    icon = Icons.Rounded.BugReport,
+                    title = "Programma Beta — Segnala Bug o Idee",
+                    subtitle = "Versione v${BuildConfig.VERSION_NAME} • Invia feedback con info dispositivo precompilate",
+                    onClick = onOpenBetaFeedback,
+                )
             }
         }
 

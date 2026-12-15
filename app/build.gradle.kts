@@ -14,8 +14,8 @@ android {
         applicationId = "it.unina.informatica.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10002
-        versionName = "1.0.2"
+        versionCode = 10003
+        versionName = "1.0.3-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -41,6 +41,11 @@ android {
             "String",
             "GITHUB_OAUTH_CLIENT_ID",
             "\"${System.getenv("GITHUB_OAUTH_CLIENT_ID") ?: ""}\""
+        )
+        buildConfigField(
+            "Boolean",
+            "IS_BETA",
+            "true"
         )
     }
 

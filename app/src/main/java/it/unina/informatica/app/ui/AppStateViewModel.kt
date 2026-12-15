@@ -256,6 +256,10 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repo.prefs.updateProfile { it.copy(pdfDarkMode = enabled) } }
     }
 
+    fun dismissBetaBanner() {
+        viewModelScope.launch { repo.prefs.updateProfile { it.copy(betaBannerDismissed = true) } }
+    }
+
     fun updateNotificationPrefs(
         enabled: Boolean? = null,
         newFiles: Boolean? = null,
@@ -429,14 +433,20 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
 
     fun isGithubLoggedIn(): Boolean = !repo.tokenStore.getGithubToken().isNullOrBlank()
 
-    fun createNativeIssue(title: String, body: String, labels: List<String>, onResult: (Result<String>) -> Unit) {
+    fun createNativeIssue(
+        title: String,
+        body: String,
+        labels: List<String>,
+        targetRepo: String = "Carloj005/UNINA-INFORMATICA",
+        onResult: (Result<String>) -> Unit,
+    ) {
         viewModelScope.launch {
             val token = repo.tokenStore.getGithubToken()
             if (token.isNullOrBlank()) {
                 onResult(Result.failure(IllegalStateException("Non autenticato su GitHub")))
                 return@launch
             }
-            val res = runCatching { repo.githubOAuth.createIssue(token, title, body, labels) }
+            val res = runCatching { repo.githubOAuth.createIssue(token, title, body, labels, targetRepo) }
             onResult(res)
         }
     }

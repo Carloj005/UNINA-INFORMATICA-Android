@@ -40,6 +40,7 @@ class PreferencesStore(private val context: Context) {
         val PDF_DARK_MODE = booleanPreferencesKey("pdf_dark_mode")
         val GITHUB_USERNAME = stringPreferencesKey("github_username")
         val BACKUP_GIST_ID = stringPreferencesKey("backup_gist_id")
+        val BETA_BANNER_DISMISSED = booleanPreferencesKey("beta_banner_dismissed")
         val LAST_DIETI_STATUS = stringPreferencesKey("last_dieti_status")
         val NOTIFIED_EXAM_KEYS = stringSetPreferencesKey("notified_exam_keys")
     }
@@ -67,6 +68,7 @@ class PreferencesStore(private val context: Context) {
             pdfDarkMode = prefs[Keys.PDF_DARK_MODE] ?: false,
             githubUsername = prefs[Keys.GITHUB_USERNAME] ?: "",
             backupGistId = prefs[Keys.BACKUP_GIST_ID] ?: "",
+            betaBannerDismissed = prefs[Keys.BETA_BANNER_DISMISSED] ?: false,
         )
     }
 
@@ -94,6 +96,7 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.PDF_DARK_MODE] = profile.pdfDarkMode
             prefs[Keys.GITHUB_USERNAME] = profile.githubUsername
             prefs[Keys.BACKUP_GIST_ID] = profile.backupGistId
+            prefs[Keys.BETA_BANNER_DISMISSED] = profile.betaBannerDismissed
         }
     }
 

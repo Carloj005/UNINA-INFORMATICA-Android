@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.CalendarContract
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
@@ -128,6 +129,38 @@ object SystemIntents {
         openCustomTab(context, url)
     }
 
+    fun buildBetaDiagnosticsBody(): String {
+        val manufacturer = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        val device = if (Build.MODEL.startsWith(manufacturer, ignoreCase = true)) {
+            Build.MODEL
+        } else {
+            "$manufacturer ${Build.MODEL}"
+        }
+        return buildString {
+            appendLine("### Ambiente")
+            appendLine("- **App**: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
+            appendLine("- **Android**: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("- **Dispositivo**: $device")
+            appendLine()
+            appendLine("### Cosa stavi facendo?")
+            appendLine()
+            appendLine("### Cosa è successo / suggerimento")
+            appendLine()
+        }
+    }
+
+    fun openAppBetaFeedbackIssue(
+        context: Context,
+        title: String = "[Beta v${BuildConfig.VERSION_NAME}] Feedback / Segnalazione",
+        body: String = buildBetaDiagnosticsBody(),
+    ) {
+        val tEnc = URLEncoder.encode(title, "UTF-8")
+        val bEnc = URLEncoder.encode(body, "UTF-8")
+        val labelsEnc = URLEncoder.encode("beta-feedback,bug", "UTF-8")
+        val url = "${BuildConfig.APP_REPO_URL}/issues/new?title=$tEnc&body=$bEnc&labels=$labelsEnc"
+        openCustomTab(context, url)
+    }
+
     fun installApk(context: Context, apkFile: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -208,6 +241,24 @@ fun SectionHeader(
             }
         }
         if (trailing != null) trailing()
+    }
+}
+
+@Composable
+fun BetaBadge(modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = StatusDegradedAmber.copy(alpha = 0.18f),
+        modifier = modifier,
+    ) {
+        Text(
+            text = "BETA",
+            style = MaterialTheme.typography.labelSmall,
+            color = StatusDegradedAmber,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -62,6 +63,7 @@ import it.unina.informatica.app.data.model.ThemeMode
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.ApkDownloadState
+import it.unina.informatica.app.ui.components.BetaBadge
 import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.StatusPill
@@ -74,6 +76,7 @@ fun CommunityScreen(
     isGithubLoggedIn: Boolean,
     prefillTitle: String = "",
     prefillBody: String = "",
+    isAppBetaFeedback: Boolean = false,
     onCreateNativeIssue: (title: String, body: String, labels: List<String>, onDone: (Result<String>) -> Unit) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -86,7 +89,15 @@ fun CommunityScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Community & Segnalazioni") },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(if (isAppBetaFeedback) "Feedback App Beta" else "Community & Segnalazioni")
+                        if (isAppBetaFeedback) BetaBadge()
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
                 },
@@ -103,19 +114,44 @@ fun CommunityScreen(
             item {
                 Card {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Invia materiale, codice Teams o segnalazione", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (isAppBetaFeedback) {
+                                "Segnala un bug o un suggerimento per l'App Android (Beta)"
+                            } else {
+                                "Invia materiale, codice Teams o segnalazione"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (isAppBetaFeedback) {
+                            Text(
+                                "La segnalazione verrà aperta sul repository dell'app Android con versione e modello telefono già compilati.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         OutlinedTextField(
                             value = title,
                             onValueChange = { title = it },
-                            label = { Text("Titolo (es. [Materiale] Appunti Reti)") },
+                            label = {
+                                Text(
+                                    if (isAppBetaFeedback) "Titolo (es. [Beta] Problema schermata Agenda)"
+                                    else "Titolo (es. [Materiale] Appunti Reti)"
+                                )
+                            },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = body,
                             onValueChange = { body = it },
-                            label = { Text("Dettagli, corso, docente, link o allegato") },
-                            minLines = 3,
+                            label = {
+                                Text(
+                                    if (isAppBetaFeedback) "Descrivi il bug o il miglioramento"
+                                    else "Dettagli, corso, docente, link o allegato"
+                                )
+                            },
+                            minLines = if (isAppBetaFeedback) 6 else 3,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         feedback?.let {
@@ -127,7 +163,8 @@ fun CommunityScreen(
                                     enabled = !submitting && title.isNotBlank(),
                                     onClick = {
                                         submitting = true
-                                        onCreateNativeIssue(title.trim(), body.trim(), listOf("enhancement")) { res ->
+                                        val labels = if (isAppBetaFeedback) listOf("beta-feedback", "bug") else listOf("enhancement")
+                                        onCreateNativeIssue(title.trim(), body.trim(), labels) { res ->
                                             submitting = false
                                             feedback = res.fold(
                                                 onSuccess = { url -> "Issue creata su GitHub: $url" },
@@ -139,11 +176,19 @@ fun CommunityScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    SystemIntents.openPrefilledGithubIssue(
-                                        context,
-                                        title.ifBlank { "[Materiale] Contributo da App Android" },
-                                        body,
-                                    )
+                                    if (isAppBetaFeedback) {
+                                        SystemIntents.openAppBetaFeedbackIssue(
+                                            context,
+                                            title.ifBlank { "[Beta v${BuildConfig.VERSION_NAME}] Feedback / Bug" },
+                                            body.ifBlank { SystemIntents.buildBetaDiagnosticsBody() },
+                                        )
+                                    } else {
+                                        SystemIntents.openPrefilledGithubIssue(
+                                            context,
+                                            title.ifBlank { "[Materiale] Contributo da App Android" },
+                                            body,
+                                        )
+                                    }
                                 },
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
@@ -286,6 +331,7 @@ fun SettingsScreen(
     onExportLocalBackup: (Uri) -> Unit,
     onImportLocalBackup: (Uri) -> Unit,
     onInstallUpdate: () -> Unit,
+    onOpenBetaFeedback: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -512,12 +558,25 @@ fun SettingsScreen(
             item {
                 Card {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Versione App & Aggiornamenti", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Versione App & Aggiornamenti", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            if (BuildConfig.IS_BETA) BetaBadge()
+                        }
                         Text(
                             "Installata: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})" +
                                 if (appRelease.versionName.isNotBlank()) " • Ultima su GitHub: v${appRelease.versionName}" else "",
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        if (BuildConfig.IS_BETA) {
+                            Text(
+                                "Stai usando la Beta pubblica per studenti tester. Gli aggiornamenti vengono notificati automaticamente in-app.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (apkDownload.downloading) {
                             LinearProgressIndicator(progress = { apkDownload.progressPct / 100f }, modifier = Modifier.fillMaxWidth())
                             Text("Download APK: ${apkDownload.progressPct}%", style = MaterialTheme.typography.labelSmall)
@@ -528,10 +587,19 @@ fun SettingsScreen(
                                 Text("Aggiorna a v${appRelease.versionName}")
                             }
                         } else {
-                            OutlinedButton(onClick = { SystemIntents.openCustomTab(context, appRelease.releaseUrl) }) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Vedi GitHub Releases")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (BuildConfig.IS_BETA) {
+                                    Button(onClick = onOpenBetaFeedback) {
+                                        Icon(Icons.Rounded.BugReport, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Segnala bug Beta")
+                                    }
+                                }
+                                OutlinedButton(onClick = { SystemIntents.openCustomTab(context, appRelease.releaseUrl) }) {
+                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("GitHub Releases")
+                                }
                             }
                         }
                     }

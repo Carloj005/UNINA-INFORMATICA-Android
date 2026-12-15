@@ -35,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CourseDto
+import it.unina.informatica.app.ui.components.BetaBadge
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,10 +75,20 @@ fun OnboardingScreen(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(40.dp),
                 )
-                Column {
-                    Text("Benvenuto in UNINA Informatica", style = MaterialTheme.typography.headlineSmall)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("UNINA Informatica", style = MaterialTheme.typography.headlineSmall)
+                        if (BuildConfig.IS_BETA) BetaBadge()
+                    }
                     Text(
-                        "Personalizza in 10 secondi orario, appelli e notifiche. Tutto resta sul tuo dispositivo.",
+                        if (BuildConfig.IS_BETA) {
+                            "Versione Beta pubblica (v${BuildConfig.VERSION_NAME}) • Personalizza orario e appelli. Aiutaci a migliorarla segnalando eventuali bug."
+                        } else {
+                            "Personalizza in 10 secondi orario, appelli e notifiche. Tutto resta sul tuo dispositivo."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -37,10 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.repository.CareerCalculator
+import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.ui.screens.AgendaScreen
 import it.unina.informatica.app.ui.screens.ArchiveScreen
 import it.unina.informatica.app.ui.screens.CampusMapsScreen
@@ -72,7 +74,11 @@ private sealed interface OverlayRoute {
     data class Maps(val initialQuery: String = "") : OverlayRoute
     data class Flashcards(val file: CatalogFile) : OverlayRoute
     data object Pomodoro : OverlayRoute
-    data class Community(val title: String = "", val body: String = "") : OverlayRoute
+    data class Community(
+        val title: String = "",
+        val body: String = "",
+        val isAppBetaFeedback: Boolean = false,
+    ) : OverlayRoute
     data object Status : OverlayRoute
     data object Settings : OverlayRoute
 }
@@ -276,12 +282,20 @@ fun MainAppHost(vm: AppStateViewModel) {
                 )
             }
             is OverlayRoute.Community -> {
+                val repoSlug = if (currentOverlay.isAppBetaFeedback) {
+                    "Carloj005/UNINA-INFORMATICA-Android"
+                } else {
+                    "Carloj005/UNINA-INFORMATICA"
+                }
                 CommunityScreen(
                     community = community,
                     isGithubLoggedIn = vm.isGithubLoggedIn(),
                     prefillTitle = currentOverlay.title,
                     prefillBody = currentOverlay.body,
-                    onCreateNativeIssue = vm::createNativeIssue,
+                    isAppBetaFeedback = currentOverlay.isAppBetaFeedback,
+                    onCreateNativeIssue = { title, body, labels, onDone ->
+                        vm.createNativeIssue(title, body, labels, repoSlug, onDone)
+                    },
                     onBack = { overlay = null },
                 )
             }
@@ -312,6 +326,13 @@ fun MainAppHost(vm: AppStateViewModel) {
                     onExportLocalBackup = { uri -> vm.exportLocalBackupToUri(context, uri) },
                     onImportLocalBackup = { uri -> vm.importLocalBackupFromUri(context, uri) },
                     onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
+                    onOpenBetaFeedback = {
+                        overlay = OverlayRoute.Community(
+                            title = "[Beta v${BuildConfig.VERSION_NAME}] ",
+                            body = SystemIntents.buildBetaDiagnosticsBody(),
+                            isAppBetaFeedback = true,
+                        )
+                    },
                     onBack = { overlay = null },
                 )
             }
@@ -363,6 +384,14 @@ fun MainAppHost(vm: AppStateViewModel) {
                     onOpenAgenda = { currentTabIdx = MainTab.AGENDA.ordinal },
                     onOpenStatus = { overlay = OverlayRoute.Status },
                     onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
+                    onOpenBetaFeedback = {
+                        overlay = OverlayRoute.Community(
+                            title = "[Beta v${BuildConfig.VERSION_NAME}] ",
+                            body = SystemIntents.buildBetaDiagnosticsBody(),
+                            isAppBetaFeedback = true,
+                        )
+                    },
+                    onDismissBetaBanner = vm::dismissBetaBanner,
                 )
                 MainTab.ARCHIVE -> ArchiveScreen(
                     allFiles = allFiles,
@@ -400,6 +429,13 @@ fun MainAppHost(vm: AppStateViewModel) {
                     onOpenPomodoro = { overlay = OverlayRoute.Pomodoro },
                     onOpenFlashcards = { f -> overlay = OverlayRoute.Flashcards(f) },
                     onOpenCommunity = { overlay = OverlayRoute.Community() },
+                    onOpenBetaFeedback = {
+                        overlay = OverlayRoute.Community(
+                            title = "[Beta v${BuildConfig.VERSION_NAME}] ",
+                            body = SystemIntents.buildBetaDiagnosticsBody(),
+                            isAppBetaFeedback = true,
+                        )
+                    },
                     onOpenStatus = { overlay = OverlayRoute.Status },
                     onOpenSettings = { overlay = OverlayRoute.Settings },
                 )

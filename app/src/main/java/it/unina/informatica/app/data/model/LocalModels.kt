@@ -29,6 +29,7 @@ data class UserProfile(
     val pdfDarkMode: Boolean = false,
     val githubUsername: String = "",
     val backupGistId: String = "",
+    val betaBannerDismissed: Boolean = false,
 )
 
 @Serializable

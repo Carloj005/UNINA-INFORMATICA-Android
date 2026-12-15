@@ -119,6 +119,7 @@ class GitHubOAuthClient(
         title: String,
         bodyText: String,
         labels: List<String> = listOf("enhancement"),
+        repoSlug: String = "Carloj005/UNINA-INFORMATICA",
     ): String = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
             put("title", title)
@@ -126,7 +127,7 @@ class GitHubOAuthClient(
             put("labels", kotlinx.serialization.json.JsonArray(labels.map { JsonPrimitive(it) }))
         }.toString()
         val req = Request.Builder()
-            .url("https://api.github.com/repos/Carloj005/UNINA-INFORMATICA/issues")
+            .url("https://api.github.com/repos/$repoSlug/issues")
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/vnd.github+json")
             .post(payload.toRequestBody(JSON_MEDIA))
