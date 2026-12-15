@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -64,7 +65,11 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     private val app = application as UninaApp
     val repo = app.container.repository
 
+    private val _profileLoaded = MutableStateFlow(false)
+    val profileLoaded: StateFlow<Boolean> = _profileLoaded.asStateFlow()
+
     val profile: StateFlow<UserProfile> = repo.prefs.profileFlow
+        .onEach { _profileLoaded.value = true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserProfile())
 
     val catalogPayload: StateFlow<CatalogPayload> = repo.catalogPayloadFlow

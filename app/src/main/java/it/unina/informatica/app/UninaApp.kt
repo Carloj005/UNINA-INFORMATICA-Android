@@ -51,9 +51,9 @@ class UninaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        NotificationHelper.ensureChannels(this)
-        registerDynamicShortcuts()
-        scheduleBackgroundSync()
+        runCatching { NotificationHelper.ensureChannels(this) }
+        runCatching { registerDynamicShortcuts() }
+        runCatching { scheduleBackgroundSync() }
     }
 
     private fun registerDynamicShortcuts() {
@@ -63,7 +63,7 @@ class UninaApp : Application() {
             buildShortcut("dyn_maps", getString(R.string.shortcut_maps_short), getString(R.string.shortcut_maps_long), R.drawable.ic_shortcut_maps, "maps"),
             buildShortcut("dyn_career", getString(R.string.shortcut_career_short), getString(R.string.shortcut_career_long), R.drawable.ic_shortcut_career, "career"),
         )
-        runCatching { ShortcutManagerCompat.setDynamicShortcuts(this, shortcuts) }
+        ShortcutManagerCompat.setDynamicShortcuts(this, shortcuts)
     }
 
     private fun buildShortcut(id: String, shortLabel: String, longLabel: String, iconRes: Int, destination: String): ShortcutInfoCompat {

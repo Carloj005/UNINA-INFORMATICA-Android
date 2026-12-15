@@ -206,12 +206,14 @@ fun CareerScreen(
                                         label = { Text("Oltre (+0)") },
                                     )
                                 }
-                                Text("Punti Commissione stimati: $commissionPts (range ${rules.commissionMinPoints}–${rules.commissionMaxPoints})", style = MaterialTheme.typography.bodySmall)
+                                val minComm = rules.commissionMinPoints.coerceAtLeast(0)
+                                val maxComm = rules.commissionMaxPoints.coerceAtLeast(minComm + 1)
+                                Text("Punti Commissione stimati: $commissionPts (range $minComm–$maxComm)", style = MaterialTheme.typography.bodySmall)
                                 Slider(
-                                    value = commissionPts.toFloat(),
+                                    value = commissionPts.coerceIn(minComm, maxComm).toFloat(),
                                     onValueChange = { commissionPts = it.toInt() },
-                                    valueRange = rules.commissionMinPoints.toFloat()..rules.commissionMaxPoints.toFloat(),
-                                    steps = (rules.commissionMaxPoints - rules.commissionMinPoints - 1).coerceAtLeast(0),
+                                    valueRange = minComm.toFloat()..maxComm.toFloat(),
+                                    steps = (maxComm - minComm - 1).coerceAtLeast(0),
                                 )
                             }
                         }

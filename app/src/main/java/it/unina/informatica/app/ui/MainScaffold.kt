@@ -1,12 +1,18 @@
 package it.unina.informatica.app.ui
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Folder
@@ -74,6 +80,7 @@ private sealed interface OverlayRoute {
 @Composable
 fun MainAppHost(vm: AppStateViewModel) {
     val context = LocalContext.current
+    val profileLoaded by vm.profileLoaded.collectAsState()
     val profile by vm.profile.collectAsState()
     val catalog by vm.catalogPayload.collectAsState()
     val allFiles by vm.allFiles.collectAsState()
@@ -110,9 +117,15 @@ fun MainAppHost(vm: AppStateViewModel) {
         ActivityResultContracts.RequestPermission()
     ) { }
 
-    LaunchedEffect(profile.onboardingDone) {
-        if (profile.onboardingDone && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    LaunchedEffect(profileLoaded, profile.onboardingDone) {
+        if (profileLoaded && profile.onboardingDone && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                runCatching { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
         }
     }
 
@@ -150,6 +163,15 @@ fun MainAppHost(vm: AppStateViewModel) {
         }
         overlay = OverlayRoute.Community(draftTitle, draftBody)
         vm.clearIncomingShare()
+    }
+
+    if (!profileLoaded) {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        return
     }
 
     if (!profile.onboardingDone) {

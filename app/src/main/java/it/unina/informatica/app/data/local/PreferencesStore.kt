@@ -1,8 +1,10 @@
 package it.unina.informatica.app.data.local
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -10,10 +12,15 @@ import androidx.datastore.preferences.preferencesDataStore
 import it.unina.informatica.app.data.model.ThemeMode
 import it.unina.informatica.app.data.model.UserProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
-private val Context.dataStore by preferencesDataStore(name = "unina_prefs")
+private val Context.dataStore by preferencesDataStore(
+    name = "unina_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 class PreferencesStore(private val context: Context) {
 
@@ -37,7 +44,11 @@ class PreferencesStore(private val context: Context) {
         val NOTIFIED_EXAM_KEYS = stringSetPreferencesKey("notified_exam_keys")
     }
 
-    val profileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
+    private val safeDataFlow = context.dataStore.data.catch { err ->
+        if (err is IOException) emit(emptyPreferences()) else throw err
+    }
+
+    val profileFlow: Flow<UserProfile> = safeDataFlow.map { prefs ->
         UserProfile(
             onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
             year = prefs[Keys.YEAR] ?: 1,
@@ -87,14 +98,14 @@ class PreferencesStore(private val context: Context) {
     }
 
     suspend fun getLastDietiStatus(): String =
-        context.dataStore.data.first()[Keys.LAST_DIETI_STATUS] ?: ""
+        safeDataFlow.first()[Keys.LAST_DIETI_STATUS] ?: ""
 
     suspend fun setLastDietiStatus(status: String) {
         context.dataStore.edit { it[Keys.LAST_DIETI_STATUS] = status }
     }
 
     suspend fun getNotifiedExamKeys(): Set<String> =
-        context.dataStore.data.first()[Keys.NOTIFIED_EXAM_KEYS] ?: emptySet()
+        safeDataFlow.first()[Keys.NOTIFIED_EXAM_KEYS] ?: emptySet()
 
     suspend fun markExamNotified(key: String) {
         context.dataStore.edit { prefs ->

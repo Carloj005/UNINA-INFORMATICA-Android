@@ -130,8 +130,11 @@ fun HomeScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
+                    val fileCountDisplay = allFiles.size.takeIf { it > 0 }
+                        ?: catalog.filesCompact.rows.size.takeIf { it > 0 }
+                        ?: catalog.stats.totalFiles
                     Text(
-                        "${profile.year}° Anno • Canale ${profile.channel} • ${catalog.stats.totalFiles} file",
+                        "${profile.year}° Anno • Canale ${profile.channel} • $fileCountDisplay file",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
