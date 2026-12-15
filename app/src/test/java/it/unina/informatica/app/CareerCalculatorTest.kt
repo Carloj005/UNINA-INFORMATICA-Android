@@ -1,0 +1,79 @@
+package it.unina.informatica.app
+
+import it.unina.informatica.app.data.model.CourseDto
+import it.unina.informatica.app.data.model.ExamRecordBackup
+import it.unina.informatica.app.data.model.GraduationRulesPayload
+import it.unina.informatica.app.data.model.GraduationTimeline
+import it.unina.informatica.app.data.repository.CareerCalculator
+import it.unina.informatica.app.data.repository.CourseUnlockState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CareerCalculatorTest {
+
+    @Test
+    fun calculatesFedericoIISection11FormulaAccurately() {
+        val rules = GraduationRulesPayload()
+        val exams = listOf(
+            ExamRecordBackup("Programmazione 1", cfu = 12, grade = 30),
+            ExamRecordBackup("Analisi Matematica 1", cfu = 9, grade = 27),
+            ExamRecordBackup("Architettura degli Elaboratori", cfu = 9, grade = 29),
+        )
+        // Weighted avg = (12*30 + 9*27 + 9*29) / 30 = 864 / 30 = 28.8
+        // Base 110 = 28.8 * 110 / 30 = 105.6
+        // Average bonus = 105.6 * 3 / 22 - 11 = 14.4 - 11 = 3.4
+        // Speed bonus (3 years) = 5, Commission = 4 -> raw = 118.0 -> capped at 110, lode eligible (28.8 >= 28)
+        val res = CareerCalculator.calculate(exams, rules, GraduationTimeline.WITHIN_3_YEARS, commissionPoints = 4)
+        assertEquals(30, res.totalPassedCfu)
+        assertEquals(28.8, res.weightedAverage30, 0.01)
+        assertEquals(105.6, res.base110, 0.01)
+        assertEquals(3.4, res.averageBonus, 0.01)
+        assertEquals(5, res.speedBonus)
+        assertEquals(110, res.projectedFinalScore)
+        assertTrue(res.lodeEligible)
+    }
+
+    @Test
+    fun averageBonusIsZeroBelowBase81AndNoLodeBelow28() {
+        val exams = listOf(ExamRecordBackup("Algebra", cfu = 6, grade = 21))
+        // Base 110 = 21 * 110 / 30 = 77.0 (< 81 -> avg bonus 0)
+        val res = CareerCalculator.calculate(exams, GraduationRulesPayload(), GraduationTimeline.BEYOND_4_YEARS, commissionPoints = 3)
+        assertEquals(77.0, res.base110, 0.01)
+        assertEquals(0.0, res.averageBonus, 0.001)
+        assertEquals(0, res.speedBonus)
+        assertEquals(80, res.projectedFinalScore)
+        assertFalse(res.lodeEligible)
+    }
+
+    @Test
+    fun whatIfSimulationShowsDelta() {
+        val current = listOf(ExamRecordBackup("Programmazione 1", cfu = 12, grade = 24))
+        val (before, after) = CareerCalculator.simulateWhatIf(
+            current,
+            ExamRecordBackup("Reti", cfu = 9, grade = 30),
+        )
+        assertTrue(after.weightedAverage30 > before.weightedAverage30)
+        assertEquals(21, after.totalPassedCfu)
+    }
+
+    @Test
+    fun prerequisiteGraphResolvesPassedUnlockedAndLockedCourses() {
+        val courses = listOf(
+            CourseDto(name = "Programmazione 1", cfu = "12", propedeuticita = "Nessuna"),
+            CourseDto(name = "Analisi e Progettazione di Strutture Dati", cfu = "9", propedeuticita = "Programmazione 1"),
+            CourseDto(name = "Analisi e Progettazione di Algoritmi", cfu = "9", propedeuticita = "Analisi e Progettazione di Strutture Dati"),
+        )
+        val graph = CareerCalculator.buildPrerequisiteGraph(courses, passedCourseNames = setOf("Programmazione 1"))
+        val byName = graph.associateBy { it.course.name }
+
+        assertEquals(CourseUnlockState.PASSED, byName.getValue("Programmazione 1").unlockState)
+        assertEquals(CourseUnlockState.UNLOCKED, byName.getValue("Analisi e Progettazione di Strutture Dati").unlockState)
+        assertEquals(CourseUnlockState.LOCKED, byName.getValue("Analisi e Progettazione di Algoritmi").unlockState)
+        assertEquals(
+            listOf("Analisi e Progettazione di Strutture Dati"),
+            byName.getValue("Analisi e Progettazione di Algoritmi").missingPrerequisites,
+        )
+    }
+}

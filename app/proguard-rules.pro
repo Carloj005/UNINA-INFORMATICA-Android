@@ -1,0 +1,7 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class it.unina.informatica.app.data.model.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn org.apache.commons.logging.**
+-dontwarn com.gemalto.jp2.**

@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Graduation cap matching UNINA Informatica portal favicon -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28 L24,41 L54,54 L84,41 Z" />
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M34,47 L34,58 C34,63 43,67 54,67 C65,67 74,63 74,58 L74,47 L54,56 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M43,72 L37,77 L43,82 M65,72 L71,77 L65,82 M57,70 L51,84" />
+</vector>

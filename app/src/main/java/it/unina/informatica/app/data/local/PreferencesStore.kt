@@ -1,0 +1,105 @@
+package it.unina.informatica.app.data.local
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import it.unina.informatica.app.data.model.ThemeMode
+import it.unina.informatica.app.data.model.UserProfile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "unina_prefs")
+
+class PreferencesStore(private val context: Context) {
+
+    private object Keys {
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val YEAR = intPreferencesKey("year")
+        val CHANNEL = stringPreferencesKey("channel")
+        val PINNED_COURSES = stringSetPreferencesKey("pinned_courses")
+        val SAVED_EXAM_IDS = stringSetPreferencesKey("saved_exam_ids")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
+        val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NOTIFY_NEW_FILES = booleanPreferencesKey("notify_new_files")
+        val NOTIFY_EXAM_REMINDERS = booleanPreferencesKey("notify_exam_reminders")
+        val NOTIFY_DIETI_RECOVERY = booleanPreferencesKey("notify_dieti_recovery")
+        val PDF_DARK_MODE = booleanPreferencesKey("pdf_dark_mode")
+        val GITHUB_USERNAME = stringPreferencesKey("github_username")
+        val BACKUP_GIST_ID = stringPreferencesKey("backup_gist_id")
+        val LAST_DIETI_STATUS = stringPreferencesKey("last_dieti_status")
+        val NOTIFIED_EXAM_KEYS = stringSetPreferencesKey("notified_exam_keys")
+    }
+
+    val profileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
+        UserProfile(
+            onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
+            year = prefs[Keys.YEAR] ?: 1,
+            channel = prefs[Keys.CHANNEL] ?: "FG1",
+            pinnedCourses = prefs[Keys.PINNED_COURSES] ?: emptySet(),
+            savedExamIds = prefs[Keys.SAVED_EXAM_IDS] ?: emptySet(),
+            themeMode = runCatching {
+                ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name)
+            }.getOrDefault(ThemeMode.SYSTEM),
+            useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
+            amoledDark = prefs[Keys.AMOLED_DARK] ?: false,
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            notifyNewFiles = prefs[Keys.NOTIFY_NEW_FILES] ?: true,
+            notifyExamReminders = prefs[Keys.NOTIFY_EXAM_REMINDERS] ?: true,
+            notifyDietiRecovery = prefs[Keys.NOTIFY_DIETI_RECOVERY] ?: false,
+            pdfDarkMode = prefs[Keys.PDF_DARK_MODE] ?: false,
+            githubUsername = prefs[Keys.GITHUB_USERNAME] ?: "",
+            backupGistId = prefs[Keys.BACKUP_GIST_ID] ?: "",
+        )
+    }
+
+    suspend fun getProfile(): UserProfile = profileFlow.first()
+
+    suspend fun updateProfile(transform: (UserProfile) -> UserProfile) {
+        val updated = transform(getProfile())
+        saveProfile(updated)
+    }
+
+    suspend fun saveProfile(profile: UserProfile) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_DONE] = profile.onboardingDone
+            prefs[Keys.YEAR] = profile.year
+            prefs[Keys.CHANNEL] = profile.channel
+            prefs[Keys.PINNED_COURSES] = profile.pinnedCourses
+            prefs[Keys.SAVED_EXAM_IDS] = profile.savedExamIds
+            prefs[Keys.THEME_MODE] = profile.themeMode.name
+            prefs[Keys.USE_DYNAMIC_COLOR] = profile.useDynamicColor
+            prefs[Keys.AMOLED_DARK] = profile.amoledDark
+            prefs[Keys.NOTIFICATIONS_ENABLED] = profile.notificationsEnabled
+            prefs[Keys.NOTIFY_NEW_FILES] = profile.notifyNewFiles
+            prefs[Keys.NOTIFY_EXAM_REMINDERS] = profile.notifyExamReminders
+            prefs[Keys.NOTIFY_DIETI_RECOVERY] = profile.notifyDietiRecovery
+            prefs[Keys.PDF_DARK_MODE] = profile.pdfDarkMode
+            prefs[Keys.GITHUB_USERNAME] = profile.githubUsername
+            prefs[Keys.BACKUP_GIST_ID] = profile.backupGistId
+        }
+    }
+
+    suspend fun getLastDietiStatus(): String =
+        context.dataStore.data.first()[Keys.LAST_DIETI_STATUS] ?: ""
+
+    suspend fun setLastDietiStatus(status: String) {
+        context.dataStore.edit { it[Keys.LAST_DIETI_STATUS] = status }
+    }
+
+    suspend fun getNotifiedExamKeys(): Set<String> =
+        context.dataStore.data.first()[Keys.NOTIFIED_EXAM_KEYS] ?: emptySet()
+
+    suspend fun markExamNotified(key: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.NOTIFIED_EXAM_KEYS] ?: emptySet()
+            prefs[Keys.NOTIFIED_EXAM_KEYS] = (current + key).toList().takeLast(120).toSet()
+        }
+    }
+}

@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">UNINA Informatica</string>
+    <string name="widget_next_exam_label">UNINA • Prossimo Esame</string>
+    <string name="widget_today_label">UNINA • Lezioni di Oggi</string>
+    <string name="shortcut_search_short">Cerca file</string>
+    <string name="shortcut_search_long">Cerca slide e appunti</string>
+    <string name="shortcut_agenda_short">Agenda</string>
+    <string name="shortcut_agenda_long">Orario ed Esami DIETI</string>
+    <string name="shortcut_maps_short">Mappe MSA</string>
+    <string name="shortcut_maps_long">Aule MSA e Via Claudio</string>
+    <string name="shortcut_career_short">Libretto</string>
+    <string name="shortcut_career_long">Libretto e Voto Laurea</string>
+</resources>

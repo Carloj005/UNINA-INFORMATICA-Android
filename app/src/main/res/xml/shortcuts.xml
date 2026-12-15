@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
+            android:targetPackage="it.unina.informatica.app"
+            android:targetClass="it.unina.informatica.app.MainActivity">
+            <extra android:name="destination" android:value="archive" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="agenda"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_agenda"
+        android:shortcutShortLabel="@string/shortcut_agenda_short"
+        android:shortcutLongLabel="@string/shortcut_agenda_long">
+        <intent
+            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
+            android:targetPackage="it.unina.informatica.app"
+            android:targetClass="it.unina.informatica.app.MainActivity">
+            <extra android:name="destination" android:value="agenda" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="maps"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_maps"
+        android:shortcutShortLabel="@string/shortcut_maps_short"
+        android:shortcutLongLabel="@string/shortcut_maps_long">
+        <intent
+            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
+            android:targetPackage="it.unina.informatica.app"
+            android:targetClass="it.unina.informatica.app.MainActivity">
+            <extra android:name="destination" android:value="maps" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="career"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_career"
+        android:shortcutShortLabel="@string/shortcut_career_short"
+        android:shortcutLongLabel="@string/shortcut_career_long">
+        <intent
+            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
+            android:targetPackage="it.unina.informatica.app"
+            android:targetClass="it.unina.informatica.app.MainActivity">
+            <extra android:name="destination" android:value="career" />
+        </intent>
+    </shortcut>
+</shortcuts>

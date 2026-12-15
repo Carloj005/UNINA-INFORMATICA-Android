@@ -1,0 +1,246 @@
+package it.unina.informatica.app.data.remote
+
+import it.unina.informatica.app.BuildConfig
+import it.unina.informatica.app.data.model.DeviceCodePrompt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Integrazione GitHub opzionale via OAuth Device Flow:
+ * - Nessun client_secret nell'APK.
+ * - Scope minimi: `gist` (backup privato) e `public_repo` (creazione Issue nativa).
+ */
+class GitHubOAuthClient(
+    private val json: Json,
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .build(),
+) {
+    val isConfigured: Boolean
+        get() = BuildConfig.GITHUB_OAUTH_CLIENT_ID.isNotBlank()
+
+    suspend fun requestDeviceCode(clientId: String = BuildConfig.GITHUB_OAUTH_CLIENT_ID): DeviceCodePrompt =
+        withContext(Dispatchers.IO) {
+            require(clientId.isNotBlank()) { "Client ID OAuth GitHub non configurato." }
+            val body = FormBody.Builder()
+                .add("client_id", clientId)
+                .add("scope", "gist public_repo")
+                .build()
+            val req = Request.Builder()
+                .url("https://github.com/login/device/code")
+                .header("Accept", "application/json")
+                .post(body)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IOException("Errore avvio Device Flow (HTTP ${resp.code}): $raw")
+                val obj = json.decodeFromString<DeviceCodeResponse>(raw)
+                DeviceCodePrompt(
+                    deviceCode = obj.deviceCode,
+                    userCode = obj.userCode,
+                    verificationUri = obj.verificationUri,
+                    expiresInSec = obj.expiresIn,
+                    intervalSec = obj.interval.coerceAtLeast(5),
+                )
+            }
+        }
+
+    sealed interface PollResult {
+        data object Pending : PollResult
+        data class SlowDown(val newIntervalSec: Int) : PollResult
+        data class Authorized(val accessToken: String) : PollResult
+        data class Error(val message: String) : PollResult
+    }
+
+    suspend fun pollAccessToken(
+        deviceCode: String,
+        clientId: String = BuildConfig.GITHUB_OAUTH_CLIENT_ID,
+    ): PollResult = withContext(Dispatchers.IO) {
+        val body = FormBody.Builder()
+            .add("client_id", clientId)
+            .add("device_code", deviceCode)
+            .add("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
+            .build()
+        val req = Request.Builder()
+            .url("https://github.com/login/oauth/access_token")
+            .header("Accept", "application/json")
+            .post(body)
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            val obj = json.parseToJsonElement(raw).jsonObject
+            val token = obj["access_token"]?.jsonPrimitive?.content
+            if (!token.isNullOrBlank()) return@withContext PollResult.Authorized(token)
+            return@withContext when (val err = obj["error"]?.jsonPrimitive?.content) {
+                "authorization_pending" -> PollResult.Pending
+                "slow_down" -> PollResult.SlowDown(
+                    (obj["interval"]?.jsonPrimitive?.content?.toIntOrNull() ?: 10).coerceAtLeast(10)
+                )
+                "expired_token" -> PollResult.Error("Codice scaduto: riprova la procedura.")
+                "access_denied" -> PollResult.Error("Autorizzazione annullata dall'utente.")
+                else -> PollResult.Error(obj["error_description"]?.jsonPrimitive?.content ?: (err ?: "Errore OAuth"))
+            }
+        }
+    }
+
+    suspend fun fetchUsername(token: String): String = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url("https://api.github.com/user")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json")
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("Token GitHub non valido (HTTP ${resp.code})")
+            json.parseToJsonElement(raw).jsonObject["login"]?.jsonPrimitive?.content.orEmpty()
+        }
+    }
+
+    suspend fun createIssue(
+        token: String,
+        title: String,
+        bodyText: String,
+        labels: List<String> = listOf("enhancement"),
+    ): String = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("title", title)
+            put("body", bodyText)
+            put("labels", kotlinx.serialization.json.JsonArray(labels.map { JsonPrimitive(it) }))
+        }.toString()
+        val req = Request.Builder()
+            .url("https://api.github.com/repos/Carloj005/UNINA-INFORMATICA/issues")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json")
+            .post(payload.toRequestBody(JSON_MEDIA))
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("Creazione Issue fallita (HTTP ${resp.code}): $raw")
+            json.parseToJsonElement(raw).jsonObject["html_url"]?.jsonPrimitive?.content.orEmpty()
+        }
+    }
+
+    suspend fun uploadPrivateGistBackup(
+        token: String,
+        existingGistId: String,
+        backupJson: String,
+    ): String = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("description", "UNINA Informatica App - Backup privato libretto e progressi")
+            put("public", false)
+            put(
+                "files",
+                buildJsonObject {
+                    put(
+                        BACKUP_FILENAME,
+                        buildJsonObject {
+                            put("content", backupJson)
+                        }
+                    )
+                }
+            )
+        }.toString()
+
+        val url = if (existingGistId.isNotBlank()) {
+            "https://api.github.com/gists/$existingGistId"
+        } else {
+            "https://api.github.com/gists"
+        }
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json")
+        val req = if (existingGistId.isNotBlank()) {
+            reqBuilder.patch(payload.toRequestBody(JSON_MEDIA)).build()
+        } else {
+            reqBuilder.post(payload.toRequestBody(JSON_MEDIA)).build()
+        }
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                if (existingGistId.isNotBlank() && resp.code == 404) {
+                    return@withContext uploadPrivateGistBackup(token, "", backupJson)
+                }
+                throw IOException("Salvataggio Gist fallito (HTTP ${resp.code})")
+            }
+            json.parseToJsonElement(raw).jsonObject["id"]?.jsonPrimitive?.content.orEmpty()
+        }
+    }
+
+    suspend fun downloadPrivateGistBackup(token: String, gistId: String): Pair<String, String> =
+        withContext(Dispatchers.IO) {
+            val resolvedId = gistId.ifBlank { findExistingBackupGistId(token) }
+            require(resolvedId.isNotBlank()) { "Nessun backup Gist trovato su questo account GitHub." }
+            val req = Request.Builder()
+                .url("https://api.github.com/gists/$resolvedId")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/vnd.github+json")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IOException("Download Gist fallito (HTTP ${resp.code})")
+                val root = json.parseToJsonElement(raw).jsonObject
+                val files = root["files"]?.jsonObject ?: throw IOException("Gist privo di file")
+                val fileObj = files[BACKUP_FILENAME]?.jsonObject
+                    ?: throw IOException("File $BACKUP_FILENAME non trovato nel Gist")
+                val content = fileObj["content"]?.jsonPrimitive?.content
+                    ?: throw IOException("Contenuto backup vuoto")
+                resolvedId to content
+            }
+        }
+
+    private fun findExistingBackupGistId(token: String): String {
+        val req = Request.Builder()
+            .url("https://api.github.com/gists?per_page=30")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json")
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return ""
+            val arr = json.parseToJsonElement(resp.body?.string().orEmpty())
+            val list = arr as? kotlinx.serialization.json.JsonArray ?: return ""
+            for (elem in list) {
+                val obj = elem as? JsonObject ?: continue
+                val files = obj["files"] as? JsonObject ?: continue
+                if (BACKUP_FILENAME in files) {
+                    return obj["id"]?.jsonPrimitive?.content.orEmpty()
+                }
+            }
+            return ""
+        }
+    }
+
+    @Serializable
+    private data class DeviceCodeResponse(
+        @SerialName("device_code") val deviceCode: String,
+        @SerialName("user_code") val userCode: String,
+        @SerialName("verification_uri") val verificationUri: String,
+        @SerialName("expires_in") val expiresIn: Int = 900,
+        val interval: Int = 5,
+    )
+
+    companion object {
+        private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private const val BACKUP_FILENAME = "unina_informatica_backup.json"
+    }
+}

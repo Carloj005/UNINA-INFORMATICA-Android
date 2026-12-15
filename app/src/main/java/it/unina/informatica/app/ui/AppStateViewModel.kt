@@ -1,0 +1,538 @@
+package it.unina.informatica.app.ui
+
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import androidx.glance.appwidget.updateAll
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import it.unina.informatica.app.BuildConfig
+import it.unina.informatica.app.UninaApp
+import it.unina.informatica.app.data.local.ExamRecordEntity
+import it.unina.informatica.app.data.local.OfflineFileEntity
+import it.unina.informatica.app.data.local.ReadingProgressEntity
+import it.unina.informatica.app.data.local.StudySessionEntity
+import it.unina.informatica.app.data.model.AppReleasePayload
+import it.unina.informatica.app.data.model.CalendarPayload
+import it.unina.informatica.app.data.model.CampusPlacesPayload
+import it.unina.informatica.app.data.model.CatalogFile
+import it.unina.informatica.app.data.model.CatalogPayload
+import it.unina.informatica.app.data.model.CommunityPayload
+import it.unina.informatica.app.data.model.DeviceCodePrompt
+import it.unina.informatica.app.data.model.DietiStatusPayload
+import it.unina.informatica.app.data.model.FullTextMatch
+import it.unina.informatica.app.data.model.GraduationRulesPayload
+import it.unina.informatica.app.data.model.SchedulePayload
+import it.unina.informatica.app.data.model.ThemeMode
+import it.unina.informatica.app.data.model.UserProfile
+import it.unina.informatica.app.data.remote.GitHubOAuthClient
+import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.widget.NextExamGlanceWidget
+import it.unina.informatica.app.widget.TodayScheduleGlanceWidget
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class SharedIncomingPayload(
+    val title: String = "",
+    val text: String = "",
+    val mimeType: String = "",
+    val fileUri: Uri? = null,
+)
+
+data class PomodoroState(
+    val courseName: String = "Studio generale",
+    val targetMinutes: Int = 25,
+    val remainingSeconds: Int = 25 * 60,
+    val isRunning: Boolean = false,
+)
+
+data class ApkDownloadState(
+    val downloading: Boolean = false,
+    val progressPct: Int = 0,
+    val error: String? = null,
+)
+
+class AppStateViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as UninaApp
+    val repo = app.container.repository
+
+    val profile: StateFlow<UserProfile> = repo.prefs.profileFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserProfile())
+
+    val catalogPayload: StateFlow<CatalogPayload> = repo.catalogPayloadFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CatalogPayload())
+
+    val allFiles: StateFlow<List<CatalogFile>> = repo.allFilesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val calendarPayload: StateFlow<CalendarPayload> = repo.calendarPayloadFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CalendarPayload())
+
+    val schedulePayload: StateFlow<SchedulePayload> = repo.schedulePayloadFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SchedulePayload())
+
+    val campusPlaces: StateFlow<CampusPlacesPayload> = repo.campusPlacesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CampusPlacesPayload())
+
+    val graduationRules: StateFlow<GraduationRulesPayload> = repo.graduationRulesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, GraduationRulesPayload())
+
+    val community: StateFlow<CommunityPayload> = repo.communityFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CommunityPayload())
+
+    val appRelease: StateFlow<AppReleasePayload> = repo.appReleaseFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppReleasePayload())
+
+    val dietiStatus: StateFlow<DietiStatusPayload> = repo.dietiStatusFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DietiStatusPayload())
+
+    val offlineFiles: StateFlow<List<OfflineFileEntity>> = repo.offlineFilesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val favorites: StateFlow<Set<String>> = repo.favoritesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val readingProgress: StateFlow<List<ReadingProgressEntity>> = repo.readingProgressFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val completedChecklist: StateFlow<Set<String>> = repo.completedChecklistFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val studySessions: StateFlow<List<StudySessionEntity>> = repo.studySessionsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val flashcardProgress: StateFlow<Map<String, Boolean>> = repo.flashcardProgressFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val examRecords: StateFlow<List<ExamRecordEntity>> = repo.examRecordsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow<String?>(null)
+    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private val _searchResults = MutableStateFlow<List<CatalogFile>>(emptyList())
+    val searchResults: StateFlow<List<CatalogFile>> = _searchResults.asStateFlow()
+
+    private val _fullTextResults = MutableStateFlow<List<FullTextMatch>>(emptyList())
+    val fullTextResults: StateFlow<List<FullTextMatch>> = _fullTextResults.asStateFlow()
+
+    private val _pomodoro = MutableStateFlow(PomodoroState())
+    val pomodoro: StateFlow<PomodoroState> = _pomodoro.asStateFlow()
+
+    private val _devicePrompt = MutableStateFlow<DeviceCodePrompt?>(null)
+    val devicePrompt: StateFlow<DeviceCodePrompt?> = _devicePrompt.asStateFlow()
+
+    private val _oauthMessage = MutableStateFlow<String?>(null)
+    val oauthMessage: StateFlow<String?> = _oauthMessage.asStateFlow()
+
+    private val _apkDownload = MutableStateFlow(ApkDownloadState())
+    val apkDownload: StateFlow<ApkDownloadState> = _apkDownload.asStateFlow()
+
+    private val _pendingShare = MutableStateFlow<SharedIncomingPayload?>(null)
+    val pendingShare: StateFlow<SharedIncomingPayload?> = _pendingShare.asStateFlow()
+
+    private val _pendingDestination = MutableStateFlow<String?>(null)
+    val pendingDestination: StateFlow<String?> = _pendingDestination.asStateFlow()
+
+    private var pomodoroJob: Job? = null
+    private var oauthPollJob: Job? = null
+
+    init {
+        refreshAll(force = false)
+    }
+
+    fun consumeDestination(): String? {
+        val d = _pendingDestination.value
+        _pendingDestination.value = null
+        return d
+    }
+
+    fun setIncomingDestination(dest: String) {
+        _pendingDestination.value = dest
+    }
+
+    fun setIncomingShare(payload: SharedIncomingPayload) {
+        _pendingShare.value = payload
+    }
+
+    fun clearIncomingShare() {
+        _pendingShare.value = null
+    }
+
+    fun clearStatusBanner() {
+        _statusBanner.value = null
+    }
+
+    fun refreshAll(force: Boolean = true) {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            runCatching { repo.syncAll(force = force) }
+                .onSuccess {
+                    if (force) _statusBanner.value = "Dati aggiornati da GitHub Pages."
+                    refreshWidgets()
+                }
+                .onFailure { err ->
+                    if (force || allFiles.value.isEmpty()) {
+                        _statusBanner.value = "Modalità offline (${err.message ?: "nessuna rete"})."
+                    }
+                }
+            _isSyncing.value = false
+        }
+    }
+
+    private fun refreshWidgets() {
+        viewModelScope.launch {
+            runCatching { NextExamGlanceWidget().updateAll(app) }
+            runCatching { TodayScheduleGlanceWidget().updateAll(app) }
+        }
+    }
+
+    fun completeOnboarding(year: Int, channel: String, pinned: Set<String>) {
+        viewModelScope.launch {
+            repo.prefs.updateProfile {
+                it.copy(onboardingDone = true, year = year, channel = channel, pinnedCourses = pinned)
+            }
+            refreshWidgets()
+        }
+    }
+
+    fun updateAcademicProfile(year: Int, channel: String) {
+        viewModelScope.launch {
+            repo.prefs.updateProfile { it.copy(year = year, channel = channel) }
+            refreshWidgets()
+        }
+    }
+
+    fun togglePinnedCourse(courseName: String) {
+        viewModelScope.launch {
+            repo.prefs.updateProfile { p ->
+                val next = if (courseName in p.pinnedCourses) p.pinnedCourses - courseName else p.pinnedCourses + courseName
+                p.copy(pinnedCourses = next)
+            }
+            refreshWidgets()
+        }
+    }
+
+    fun toggleSavedExam(examId: String) {
+        viewModelScope.launch {
+            repo.prefs.updateProfile { p ->
+                val next = if (examId in p.savedExamIds) p.savedExamIds - examId else p.savedExamIds + examId
+                p.copy(savedExamIds = next)
+            }
+            refreshWidgets()
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { repo.prefs.updateProfile { it.copy(themeMode = mode) } }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { repo.prefs.updateProfile { it.copy(useDynamicColor = enabled) } }
+    }
+
+    fun setAmoledDark(enabled: Boolean) {
+        viewModelScope.launch { repo.prefs.updateProfile { it.copy(amoledDark = enabled) } }
+    }
+
+    fun setPdfDarkMode(enabled: Boolean) {
+        viewModelScope.launch { repo.prefs.updateProfile { it.copy(pdfDarkMode = enabled) } }
+    }
+
+    fun updateNotificationPrefs(
+        enabled: Boolean? = null,
+        newFiles: Boolean? = null,
+        examReminders: Boolean? = null,
+        dietiRecovery: Boolean? = null,
+    ) {
+        viewModelScope.launch {
+            repo.prefs.updateProfile {
+                it.copy(
+                    notificationsEnabled = enabled ?: it.notificationsEnabled,
+                    notifyNewFiles = newFiles ?: it.notifyNewFiles,
+                    notifyExamReminders = examReminders ?: it.notifyExamReminders,
+                    notifyDietiRecovery = dietiRecovery ?: it.notifyDietiRecovery,
+                )
+            }
+        }
+    }
+
+    fun runSearch(query: String, fullTextOffline: Boolean) {
+        viewModelScope.launch {
+            if (query.isBlank()) {
+                _searchResults.value = emptyList()
+                _fullTextResults.value = emptyList()
+                return@launch
+            }
+            if (fullTextOffline) {
+                _fullTextResults.value = repo.searchOfflineFullText(query)
+            } else {
+                _searchResults.value = repo.searchCatalog(query)
+            }
+        }
+    }
+
+    fun toggleFavorite(urlPath: String) {
+        viewModelScope.launch { repo.toggleFavorite(urlPath) }
+    }
+
+    fun toggleChecklist(urlPath: String, course: String) {
+        viewModelScope.launch { repo.toggleChecklist(urlPath, course) }
+    }
+
+    fun deleteOfflineFile(urlPath: String) {
+        viewModelScope.launch {
+            repo.deleteOfflineFile(urlPath)
+            _statusBanner.value = "File rimosso dalla memoria offline."
+        }
+    }
+
+    fun saveExamGrade(courseName: String, cfu: Int, grade: Int, dateIso: String, isElective: Boolean) {
+        viewModelScope.launch {
+            repo.upsertExamRecord(courseName, cfu, grade, dateIso, isElective)
+        }
+    }
+
+    fun removeExamGrade(courseName: String) {
+        viewModelScope.launch { repo.deleteExamRecord(courseName) }
+    }
+
+    fun setFlashcardMastered(cardId: String, courseName: String, mastered: Boolean) {
+        viewModelScope.launch { repo.setFlashcardMastered(cardId, courseName, mastered) }
+    }
+
+    // Pomodoro Timer
+    fun selectPomodoroCourse(courseName: String) {
+        _pomodoro.value = _pomodoro.value.copy(courseName = courseName)
+    }
+
+    fun setPomodoroDuration(minutes: Int) {
+        pomodoroJob?.cancel()
+        _pomodoro.value = _pomodoro.value.copy(
+            targetMinutes = minutes,
+            remainingSeconds = minutes * 60,
+            isRunning = false,
+        )
+    }
+
+    fun togglePomodoro() {
+        val current = _pomodoro.value
+        if (current.isRunning) {
+            pomodoroJob?.cancel()
+            _pomodoro.value = current.copy(isRunning = false)
+            return
+        }
+        _pomodoro.value = current.copy(isRunning = true)
+        pomodoroJob?.cancel()
+        pomodoroJob = viewModelScope.launch {
+            while (_pomodoro.value.isRunning && _pomodoro.value.remainingSeconds > 0) {
+                delay(1000L)
+                val next = _pomodoro.value.remainingSeconds - 1
+                _pomodoro.value = _pomodoro.value.copy(remainingSeconds = next)
+                if (next == 0) {
+                    val finished = _pomodoro.value
+                    _pomodoro.value = finished.copy(
+                        isRunning = false,
+                        remainingSeconds = finished.targetMinutes * 60,
+                    )
+                    repo.recordStudySession(finished.courseName, finished.targetMinutes)
+                    _statusBanner.value = "Sessione di ${finished.targetMinutes} min registrata per ${finished.courseName}!"
+                }
+            }
+        }
+    }
+
+    fun resetPomodoro() {
+        pomodoroJob?.cancel()
+        val cur = _pomodoro.value
+        _pomodoro.value = cur.copy(remainingSeconds = cur.targetMinutes * 60, isRunning = false)
+    }
+
+    // Optional GitHub OAuth Device Flow + Native Issue + Gist Backup
+    fun startGithubDeviceFlow(customClientId: String = "") {
+        val clientId = customClientId.ifBlank { BuildConfig.GITHUB_OAUTH_CLIENT_ID }
+        if (clientId.isBlank()) {
+            _oauthMessage.value = "Inserisci il Client ID OAuth GitHub o compila l'app con GITHUB_OAUTH_CLIENT_ID."
+            return
+        }
+        oauthPollJob?.cancel()
+        viewModelScope.launch {
+            _oauthMessage.value = "Richiesta codice dispositivo a GitHub..."
+            runCatching { repo.githubOAuth.requestDeviceCode(clientId) }
+                .onSuccess { prompt ->
+                    _devicePrompt.value = prompt
+                    _oauthMessage.value = "Inserisci ${prompt.userCode} su github.com/login/device"
+                    beginPollingDeviceCode(prompt, clientId)
+                }
+                .onFailure { err ->
+                    _oauthMessage.value = err.message ?: "Errore avvio login GitHub"
+                }
+        }
+    }
+
+    private fun beginPollingDeviceCode(prompt: DeviceCodePrompt, clientId: String) {
+        oauthPollJob = viewModelScope.launch {
+            var waitSec = prompt.intervalSec
+            val deadline = System.currentTimeMillis() + prompt.expiresInSec * 1000L
+            while (System.currentTimeMillis() < deadline) {
+                delay(waitSec * 1000L)
+                when (val res = runCatching { repo.githubOAuth.pollAccessToken(prompt.deviceCode, clientId) }.getOrNull()) {
+                    GitHubOAuthClient.PollResult.Pending -> Unit
+                    is GitHubOAuthClient.PollResult.SlowDown -> waitSec = res.newIntervalSec
+                    is GitHubOAuthClient.PollResult.Authorized -> {
+                        val user = runCatching { repo.githubOAuth.fetchUsername(res.accessToken) }.getOrDefault("GitHub User")
+                        repo.tokenStore.saveGithubToken(res.accessToken)
+                        repo.prefs.updateProfile { it.copy(githubUsername = user) }
+                        _devicePrompt.value = null
+                        _oauthMessage.value = "Connesso come @$user"
+                        return@launch
+                    }
+                    is GitHubOAuthClient.PollResult.Error -> {
+                        _devicePrompt.value = null
+                        _oauthMessage.value = res.message
+                        return@launch
+                    }
+                    null -> Unit
+                }
+            }
+            _devicePrompt.value = null
+            _oauthMessage.value = "Codice scaduto."
+        }
+    }
+
+    fun disconnectGithub() {
+        oauthPollJob?.cancel()
+        _devicePrompt.value = null
+        repo.tokenStore.clearGithubToken()
+        viewModelScope.launch {
+            repo.prefs.updateProfile { it.copy(githubUsername = "", backupGistId = "") }
+            _oauthMessage.value = "Account GitHub disconnesso."
+        }
+    }
+
+    fun isGithubLoggedIn(): Boolean = !repo.tokenStore.getGithubToken().isNullOrBlank()
+
+    fun createNativeIssue(title: String, body: String, labels: List<String>, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val token = repo.tokenStore.getGithubToken()
+            if (token.isNullOrBlank()) {
+                onResult(Result.failure(IllegalStateException("Non autenticato su GitHub")))
+                return@launch
+            }
+            val res = runCatching { repo.githubOAuth.createIssue(token, title, body, labels) }
+            onResult(res)
+        }
+    }
+
+    fun syncBackupToGist() {
+        viewModelScope.launch {
+            val token = repo.tokenStore.getGithubToken()
+            if (token.isNullOrBlank()) {
+                _oauthMessage.value = "Accedi prima con GitHub per sincronizzare su Gist privato."
+                return@launch
+            }
+            _oauthMessage.value = "Caricamento backup su Gist privato..."
+            runCatching {
+                val backupJson = repo.exportBackupJson()
+                val gid = repo.githubOAuth.uploadPrivateGistBackup(token, profile.value.backupGistId, backupJson)
+                repo.prefs.updateProfile { it.copy(backupGistId = gid) }
+                gid
+            }.onSuccess {
+                _oauthMessage.value = "Backup sincronizzato su Gist privato!"
+            }.onFailure { err ->
+                _oauthMessage.value = "Errore sync Gist: ${err.message}"
+            }
+        }
+    }
+
+    fun restoreBackupFromGist() {
+        viewModelScope.launch {
+            val token = repo.tokenStore.getGithubToken()
+            if (token.isNullOrBlank()) {
+                _oauthMessage.value = "Accedi prima con GitHub."
+                return@launch
+            }
+            _oauthMessage.value = "Ripristino backup da Gist privato..."
+            runCatching {
+                val (gid, content) = repo.githubOAuth.downloadPrivateGistBackup(token, profile.value.backupGistId)
+                repo.importBackupJson(content)
+                repo.prefs.updateProfile { it.copy(backupGistId = gid) }
+            }.onSuccess {
+                _oauthMessage.value = "Profilo, libretto e progressi ripristinati da Gist!"
+                refreshWidgets()
+            }.onFailure { err ->
+                _oauthMessage.value = "Errore ripristino Gist: ${err.message}"
+            }
+        }
+    }
+
+    fun exportLocalBackupToUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val jsonText = repo.exportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
+            }.onSuccess {
+                _statusBanner.value = "Backup JSON salvato correttamente."
+            }.onFailure { err ->
+                _statusBanner.value = "Errore export backup: ${err.message}"
+            }
+        }
+    }
+
+    fun importLocalBackupFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("File vuoto")
+                repo.importBackupJson(text)
+            }.onSuccess {
+                _statusBanner.value = "Backup JSON ripristinato!"
+                refreshWidgets()
+            }.onFailure { err ->
+                _statusBanner.value = "Errore import backup: ${err.message}"
+            }
+        }
+    }
+
+    // In-app GitHub Releases Auto-Updater con verifica SHA-256
+    fun downloadAndInstallUpdate(context: Context) {
+        val rel = appRelease.value
+        if (!ContentHelpers.hasNewerRelease(rel, BuildConfig.VERSION_CODE)) return
+        viewModelScope.launch {
+            _apkDownload.value = ApkDownloadState(downloading = true, progressPct = 0)
+            runCatching {
+                val outFile = File(File(context.cacheDir, "updates").apply { mkdirs() }, "unina-${rel.tagName}.apk")
+                val actualSha = repo.api.downloadFile(rel.apkUrl, outFile) { done, total ->
+                    if (total > 0) {
+                        _apkDownload.value = ApkDownloadState(
+                            downloading = true,
+                            progressPct = ((done * 100) / total).toInt().coerceIn(0, 100),
+                        )
+                    }
+                }
+                if (rel.sha256.isNotBlank() && !actualSha.equals(rel.sha256, ignoreCase = true)) {
+                    outFile.delete()
+                    error("Verifica integrità SHA-256 fallita!")
+                }
+                outFile
+            }.onSuccess { apkFile ->
+                _apkDownload.value = ApkDownloadState(downloading = false, progressPct = 100)
+                SystemIntents.installApk(context, apkFile)
+            }.onFailure { err ->
+                _apkDownload.value = ApkDownloadState(downloading = false, error = err.message ?: "Download fallito")
+            }
+        }
+    }
+}

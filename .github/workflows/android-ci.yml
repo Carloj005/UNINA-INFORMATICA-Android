@@ -1,0 +1,70 @@
+name: Android CI & Release
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    name: Build, Unit Test & APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Assemble Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unina-informatica-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Decode Release Keystore (if configured on tag)
+        if: startsWith(github.ref, 'refs/tags/v') && secrets.RELEASE_KEYSTORE_BASE64 != ''
+        run: |
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > /tmp/release.jks
+          echo "RELEASE_KEYSTORE_PATH=/tmp/release.jks" >> "$GITHUB_ENV"
+
+      - name: Assemble Release APK (on tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.GITHUB_OAUTH_CLIENT_ID }}
+        run: ./gradlew assembleRelease
+
+      - name: Publish GitHub Release with SHA-256
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK_PATH=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          OUT_NAME="UNINA-INFORMATICA-${GITHUB_REF_NAME}.apk"
+          cp "$APK_PATH" "$OUT_NAME"
+          SHA256=$(sha256sum "$OUT_NAME" | awk '{print $1}')
+          NOTES=$(printf "Release %s dell'app Android nativa UNINA Informatica.\n\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$GITHUB_REF_NAME" "$SHA256")
+          gh release create "$GITHUB_REF_NAME" "$OUT_NAME" \
+            --title "UNINA Informatica $GITHUB_REF_NAME" \
+            --notes "$NOTES" || gh release upload "$GITHUB_REF_NAME" "$OUT_NAME" --clobber
