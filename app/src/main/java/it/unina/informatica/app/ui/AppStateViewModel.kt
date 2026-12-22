@@ -28,6 +28,11 @@ import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.ThemeMode
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
+import it.unina.informatica.app.data.remote.IssueGatewayClient
+import it.unina.informatica.app.data.remote.IssueSubmissionDraft
+import it.unina.informatica.app.data.remote.IssueSubmissionResult
+import it.unina.informatica.app.data.remote.SelectedAttachment
+import it.unina.informatica.app.data.remote.UploadedAttachment
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.widget.NextExamGlanceWidget
@@ -63,6 +68,14 @@ data class ApkDownloadState(
     val error: String? = null,
 )
 
+data class IssueSubmitState(
+    val submitting: Boolean = false,
+    val stageLabel: String = "",
+    val progress: Float = 0f,
+    val result: IssueSubmissionResult? = null,
+    val error: String? = null,
+)
+
 sealed interface OverlayRoute {
     data class CourseDetail(val course: CourseDto) : OverlayRoute
     data class FileViewer(val file: CatalogFile, val initialPage: Int? = null) : OverlayRoute
@@ -74,6 +87,9 @@ sealed interface OverlayRoute {
         val title: String = "",
         val body: String = "",
         val isAppBetaFeedback: Boolean = false,
+        val presetId: String = "",
+        val prefillCourse: String = "",
+        val initialAttachmentUri: Uri? = null,
     ) : OverlayRoute
     data object Status : OverlayRoute
     data object Settings : OverlayRoute
@@ -82,9 +98,13 @@ sealed interface OverlayRoute {
 class AppStateViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as UninaApp
     val repo = app.container.repository
+    val issueGateway: IssueGatewayClient = app.container.issueGateway
 
     private val _profileLoaded = MutableStateFlow(false)
     val profileLoaded: StateFlow<Boolean> = _profileLoaded.asStateFlow()
+
+    private val _issueSubmitState = MutableStateFlow(IssueSubmitState())
+    val issueSubmitState: StateFlow<IssueSubmitState> = _issueSubmitState.asStateFlow()
 
     private val _overlayStack = MutableStateFlow<List<OverlayRoute>>(emptyList())
     val overlayStack: StateFlow<List<OverlayRoute>> = _overlayStack.asStateFlow()
@@ -491,6 +511,101 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun isGithubLoggedIn(): Boolean = !repo.tokenStore.getGithubToken().isNullOrBlank()
+
+    fun resetIssueSubmitState() {
+        _issueSubmitState.value = IssueSubmitState()
+    }
+
+    fun submitIssueWithAttachments(
+        context: Context,
+        draft: IssueSubmissionDraft,
+        attachments: List<SelectedAttachment>,
+    ) {
+        if (_issueSubmitState.value.submitting) return
+        viewModelScope.launch {
+            _issueSubmitState.value = IssueSubmitState(
+                submitting = true,
+                stageLabel = if (attachments.isNotEmpty()) "Preparazione allegati..." else "Invio segnalazione...",
+                progress = 0.05f,
+            )
+            val appCtx = context.applicationContext
+            val outcome = runCatching {
+                val uploaded = mutableListOf<UploadedAttachment>()
+                val totalSteps = attachments.size + 1
+                attachments.forEachIndexed { idx, att ->
+                    _issueSubmitState.value = IssueSubmitState(
+                        submitting = true,
+                        stageLabel = "Caricamento allegato ${idx + 1}/${attachments.size}: ${att.name}",
+                        progress = idx.toFloat() / totalSteps,
+                    )
+                    val up = issueGateway.uploadAttachment(appCtx, att) { frac ->
+                        val overall = (idx + frac) / totalSteps
+                        val pct = (frac * 100f).toInt().coerceIn(0, 100)
+                        _issueSubmitState.value = IssueSubmitState(
+                            submitting = true,
+                            stageLabel = "Caricamento ${idx + 1}/${attachments.size}: ${att.name} ($pct%)",
+                            progress = overall.coerceIn(0.05f, 0.95f),
+                        )
+                    }
+                    uploaded += up
+                }
+
+                _issueSubmitState.value = IssueSubmitState(
+                    submitting = true,
+                    stageLabel = "Creazione Issue su GitHub...",
+                    progress = 0.96f,
+                )
+
+                val oauthToken = repo.tokenStore.getGithubToken()
+                if (!oauthToken.isNullOrBlank()) {
+                    val finalTitle = IssueGatewayClient.formatFinalTitle(draft.preset, draft.title)
+                    val bodyMd = IssueGatewayClient.buildLocalMarkdownBody(draft, uploaded)
+                    val directAttempt = runCatching {
+                        val url = repo.githubOAuth.createIssue(
+                            token = oauthToken,
+                            title = finalTitle,
+                            bodyText = bodyMd,
+                            labels = draft.preset.labels,
+                            repoSlug = draft.preset.repoSlug,
+                        )
+                        val num = url.substringAfterLast("/issues/", "").toIntOrNull()
+                        IssueSubmissionResult(
+                            issueNumber = num,
+                            issueUrl = url,
+                            repoSlug = draft.preset.repoSlug,
+                            submittedViaGithubAccount = true,
+                        )
+                    }
+                    if (directAttempt.isSuccess) {
+                        directAttempt.getOrThrow()
+                    } else if (issueGateway.isConfigured) {
+                        // Fallback trasparente al Cloudflare Worker se il token OAuth è scaduto o senza permessi
+                        issueGateway.createIssueViaGateway(draft, uploaded)
+                    } else {
+                        throw directAttempt.exceptionOrNull()!!
+                    }
+                } else {
+                    issueGateway.createIssueViaGateway(draft, uploaded)
+                }
+            }
+
+            outcome.onSuccess { res ->
+                _issueSubmitState.value = IssueSubmitState(
+                    submitting = false,
+                    stageLabel = "Segnalazione inviata!",
+                    progress = 1f,
+                    result = res,
+                )
+                val suffix = res.issueNumber?.let { " #$it" }.orEmpty()
+                _statusBanner.value = "Segnalazione$suffix inviata con successo!"
+            }.onFailure { err ->
+                _issueSubmitState.value = IssueSubmitState(
+                    submitting = false,
+                    error = err.message ?: "Errore durante l'invio della segnalazione.",
+                )
+            }
+        }
+    }
 
     fun createNativeIssue(
         title: String,

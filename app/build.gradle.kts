@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,16 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun configProp(name: String, default: String = ""): String =
+    System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: default
 
 android {
     namespace = "it.unina.informatica.app"
@@ -14,8 +26,8 @@ android {
         applicationId = "it.unina.informatica.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10004
-        versionName = "1.0.4-beta"
+        versionCode = 10005
+        versionName = "1.0.5-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -40,7 +52,17 @@ android {
         buildConfigField(
             "String",
             "GITHUB_OAUTH_CLIENT_ID",
-            "\"${System.getenv("GITHUB_OAUTH_CLIENT_ID") ?: ""}\""
+            "\"${configProp("GITHUB_OAUTH_CLIENT_ID")}\""
+        )
+        buildConfigField(
+            "String",
+            "ISSUE_GATEWAY_URL",
+            "\"${configProp("ISSUE_GATEWAY_URL", "https://unina-issues-gateway.carloj005.workers.dev")}\""
+        )
+        buildConfigField(
+            "String",
+            "ISSUE_GATEWAY_APP_KEY",
+            "\"${configProp("ISSUE_GATEWAY_APP_KEY")}\""
         )
         buildConfigField(
             "Boolean",

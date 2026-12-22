@@ -1,0 +1,19 @@
+name = "unina-issues-gateway"
+main = "src/worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[vars]
+APP_REPO = "Carloj005/UNINA-INFORMATICA-Android"
+MATERIAL_REPO = "Carloj005/UNINA-INFORMATICA"
+UPLOADS_REPO = "Carloj005/UNINA-INFORMATICA-Uploads"
+MAX_FILE_BYTES = "94371840"
+MAX_ATTACHMENTS = "8"
+IP_ISSUES_PER_HOUR = "5"
+IP_UPLOADS_PER_HOUR = "15"
+GLOBAL_ISSUES_PER_DAY = "60"
+GLOBAL_UPLOADS_PER_DAY = "250"
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT_KV"
+id = "f4d4611ea2fa483087b1481f37abfa50"

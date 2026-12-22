@@ -12,3 +12,6 @@
 *.keystore
 *.apk
 *.aab
+cloudflare-worker/.wrangler/
+cloudflare-worker/.dev.vars
+cloudflare-worker/node_modules/

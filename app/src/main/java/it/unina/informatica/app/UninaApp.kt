@@ -14,6 +14,7 @@ import it.unina.informatica.app.data.local.PreferencesStore
 import it.unina.informatica.app.data.local.SecureTokenStore
 import it.unina.informatica.app.data.local.UninaDatabase
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
+import it.unina.informatica.app.data.remote.IssueGatewayClient
 import it.unina.informatica.app.data.remote.UninaApiClient
 import it.unina.informatica.app.data.repository.UninaRepository
 import it.unina.informatica.app.work.NotificationHelper
@@ -33,6 +34,7 @@ class AppContainer(app: Application) {
     val tokenStore: SecureTokenStore = SecureTokenStore(app)
     val apiClient: UninaApiClient = UninaApiClient()
     val githubOAuth: GitHubOAuthClient = GitHubOAuthClient(json)
+    val issueGateway: IssueGatewayClient = IssueGatewayClient(json)
     val repository: UninaRepository = UninaRepository(
         context = app,
         db = database,

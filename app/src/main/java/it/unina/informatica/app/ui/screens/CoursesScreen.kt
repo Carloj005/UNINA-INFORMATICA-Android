@@ -233,12 +233,7 @@ fun CourseDetailScreen(
                         )
                     }
                     IconButton(
-                        onClick = {
-                            onOpenReportIssue(
-                                "[Segnalazione] ${course.name}",
-                                "Corso: ${course.name}\nAnno: ${course.yearGroup}\n\nDescrivi materiale mancante, codice Teams o errore rilevato:\n"
-                            )
-                        }
+                        onClick = { onOpenReportIssue("", "") }
                     ) {
                         Icon(Icons.Rounded.Flag, "Segnala o invia materiale")
                     }

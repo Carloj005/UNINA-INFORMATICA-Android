@@ -43,6 +43,7 @@ import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamRecordBackup
+import it.unina.informatica.app.data.remote.IssuePreset
 import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.ui.screens.AgendaScreen
@@ -98,6 +99,7 @@ fun MainAppHost(vm: AppStateViewModel) {
     val devicePrompt by vm.devicePrompt.collectAsState()
     val oauthMessage by vm.oauthMessage.collectAsState()
     val apkDownload by vm.apkDownload.collectAsState()
+    val issueSubmitState by vm.issueSubmitState.collectAsState()
     val pendingShare by vm.pendingShare.collectAsState()
     val pendingDest by vm.pendingDestination.collectAsState()
 
@@ -145,19 +147,20 @@ fun MainAppHost(vm: AppStateViewModel) {
         }
     }
 
-    // Gestione Android Share Sheet -> apre Community/Issue precompilata
+    // Gestione Android Share Sheet -> apre Community/Issue precompilata con eventuale file già allegato
     LaunchedEffect(pendingShare) {
         val shared = pendingShare ?: return@LaunchedEffect
-        val draftTitle = shared.title.ifBlank { "[Materiale] Contributo da Android" }
-        val draftBody = buildString {
-            if (shared.text.isNotBlank()) appendLine(shared.text)
-            if (shared.fileUri != null) {
-                appendLine()
-                appendLine("File selezionato su Android: ${shared.fileUri.lastPathSegment ?: shared.fileUri} (${shared.mimeType})")
-                appendLine("Nota: trascina/allega il file nella pagina GitHub se stai aprendo la Issue nel browser.")
-            }
-        }
-        pushOverlay(OverlayRoute.Community(draftTitle, draftBody))
+        val draftTitle = shared.title.ifBlank { "" }
+        val draftBody = shared.text.trim()
+        vm.resetIssueSubmitState()
+        pushOverlay(
+            OverlayRoute.Community(
+                title = draftTitle,
+                body = draftBody,
+                presetId = IssuePreset.SHARE_MATERIAL.id,
+                initialAttachmentUri = shared.fileUri,
+            )
+        )
         vm.clearIncomingShare()
     }
 
@@ -212,11 +215,11 @@ fun MainAppHost(vm: AppStateViewModel) {
     }
 
     val openBetaFeedback = {
+        vm.resetIssueSubmitState()
         pushOverlay(
             OverlayRoute.Community(
-                title = "[Beta v${BuildConfig.VERSION_NAME}] ",
-                body = SystemIntents.buildBetaDiagnosticsBody(),
                 isAppBetaFeedback = true,
+                presetId = IssuePreset.BUG_APP.id,
             )
         )
     }
@@ -303,7 +306,10 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onOpenMaps = { pushOverlay(OverlayRoute.Maps()) },
                         onOpenPomodoro = { pushOverlay(OverlayRoute.Pomodoro) },
                         onOpenFlashcards = { f -> pushOverlay(OverlayRoute.Flashcards(f)) },
-                        onOpenCommunity = { pushOverlay(OverlayRoute.Community()) },
+                        onOpenCommunity = {
+                            vm.resetIssueSubmitState()
+                            pushOverlay(OverlayRoute.Community(presetId = IssuePreset.SHARE_MATERIAL.id))
+                        },
                         onOpenBetaFeedback = openBetaFeedback,
                         onOpenStatus = { pushOverlay(OverlayRoute.Status) },
                         onOpenSettings = { pushOverlay(OverlayRoute.Settings) },
@@ -340,7 +346,17 @@ fun MainAppHost(vm: AppStateViewModel) {
                                 vm.selectPomodoroCourse(cName)
                                 pushOverlay(OverlayRoute.Pomodoro)
                             },
-                            onOpenReportIssue = { t, b -> pushOverlay(OverlayRoute.Community(t, b)) },
+                            onOpenReportIssue = { t, b ->
+                                vm.resetIssueSubmitState()
+                                pushOverlay(
+                                    OverlayRoute.Community(
+                                        title = t,
+                                        body = b,
+                                        presetId = IssuePreset.SHARE_MATERIAL.id,
+                                        prefillCourse = currentOverlay.course.name,
+                                    )
+                                )
+                            },
                         )
                     }
                     is OverlayRoute.FileViewer -> {
@@ -397,21 +413,31 @@ fun MainAppHost(vm: AppStateViewModel) {
                         )
                     }
                     is OverlayRoute.Community -> {
-                        val repoSlug = if (currentOverlay.isAppBetaFeedback) {
-                            "Carloj005/UNINA-INFORMATICA-Android"
-                        } else {
-                            "Carloj005/UNINA-INFORMATICA"
+                        val resolvedPreset = when {
+                            currentOverlay.presetId.isNotBlank() -> IssuePreset.fromId(currentOverlay.presetId)
+                            currentOverlay.isAppBetaFeedback -> IssuePreset.BUG_APP
+                            else -> IssuePreset.SHARE_MATERIAL
                         }
                         CommunityScreen(
                             community = community,
+                            courses = catalog.courses,
                             isGithubLoggedIn = vm.isGithubLoggedIn(),
+                            githubUsername = profile.githubUsername,
+                            isGatewayConfigured = vm.issueGateway.isConfigured,
+                            submitState = issueSubmitState,
+                            initialPreset = resolvedPreset,
                             prefillTitle = currentOverlay.title,
                             prefillBody = currentOverlay.body,
-                            isAppBetaFeedback = currentOverlay.isAppBetaFeedback,
-                            onCreateNativeIssue = { title, body, labels, onDone ->
-                                vm.createNativeIssue(title, body, labels, repoSlug, onDone)
+                            prefillCourse = currentOverlay.prefillCourse,
+                            initialAttachmentUri = currentOverlay.initialAttachmentUri,
+                            onSubmitIssue = { draft, attachments ->
+                                vm.submitIssueWithAttachments(context, draft, attachments)
                             },
-                            onBack = ::popOverlay,
+                            onResetSubmitState = vm::resetIssueSubmitState,
+                            onBack = {
+                                vm.resetIssueSubmitState()
+                                popOverlay()
+                            },
                         )
                     }
                     OverlayRoute.Status -> {

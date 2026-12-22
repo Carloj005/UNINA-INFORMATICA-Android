@@ -178,7 +178,7 @@ fun HubScreen(
                 HubRowCard(
                     icon = Icons.Rounded.BugReport,
                     title = "Programma Beta — Segnala Bug o Idee",
-                    subtitle = "Versione v${BuildConfig.VERSION_NAME} • Invia feedback con info dispositivo precompilate",
+                    subtitle = "Senza account GitHub • Allega screenshot o video (v${BuildConfig.VERSION_NAME})",
                     onClick = onOpenBetaFeedback,
                 )
             }
@@ -187,8 +187,8 @@ fun HubScreen(
         item {
             HubRowCard(
                 icon = Icons.Rounded.Campaign,
-                title = "Community & Materiali Cercati",
-                subtitle = "${pluralIt(community.issues.size, "richiesta aperta", "richieste aperte")} • Contribuisci o segnala errori",
+                title = "Community, Materiali & Segnalazioni",
+                subtitle = "${pluralIt(community.issues.size, "richiesta aperta", "richieste aperte")} • Invia file, appunti o codici Teams senza GitHub",
                 onClick = onOpenCommunity,
             )
         }
