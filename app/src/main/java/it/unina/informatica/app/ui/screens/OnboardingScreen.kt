@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -20,10 +21,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.ui.components.BetaBadge
+import it.unina.informatica.app.ui.components.cardBorderStroke
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -55,19 +59,50 @@ fun OnboardingScreen(
         else -> "Terzo Anno"
     }
     val suggestedCourses = remember(courses, selectedYear) {
-        courses.filter { it.yearGroup == yearLabel || it.yearGroup == "Esami a Scelta" }
+        courses.filter { it.yearGroup == yearLabel }
     }
 
-    Scaffold { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 6.dp,
+            ) {
+                Column(modifier = Modifier.navigationBarsPadding()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { onFinish(selectedYear, selectedChannel, emptySet()) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Salta")
+                        }
+                        Button(
+                            onClick = { onFinish(selectedYear, selectedChannel, pinned) },
+                            modifier = Modifier.weight(1.6f),
+                        ) {
+                            Text("Inizia", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(
                     Icons.Rounded.School,
@@ -95,10 +130,14 @@ fun OnboardingScreen(
                 }
             }
 
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorderStroke(),
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("1. A che anno sei iscritto?", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(1 to "1° Anno", 2 to "2° Anno", 3 to "3° Anno").forEach { (y, lbl) ->
                             FilterChip(
                                 selected = selectedYear == y,
@@ -113,11 +152,15 @@ fun OnboardingScreen(
                 }
             }
 
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorderStroke(),
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("2. Qual è il tuo canale / matricola?", style = MaterialTheme.typography.titleMedium)
                     val channels = if (selectedYear == 1) listOf("FG1", "FG2", "FG3") else listOf("FG1", "FG2")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         channels.forEach { ch ->
                             FilterChip(
                                 selected = selectedChannel == ch,
@@ -135,7 +178,11 @@ fun OnboardingScreen(
             }
 
             if (suggestedCourses.isNotEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("3. Fissa i corsi del semestre (opzionale)", style = MaterialTheme.typography.titleMedium)
                         FlowRow(
@@ -157,24 +204,6 @@ fun OnboardingScreen(
                             }
                         }
                     }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { onFinish(selectedYear, selectedChannel, emptySet()) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Salta")
-                }
-                Button(
-                    onClick = { onFinish(selectedYear, selectedChannel, pinned) },
-                    modifier = Modifier.weight(1.6f),
-                ) {
-                    Text("Inizia", fontWeight = FontWeight.Bold)
                 }
             }
         }

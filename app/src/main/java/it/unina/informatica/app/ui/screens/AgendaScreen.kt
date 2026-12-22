@@ -13,21 +13,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,19 +44,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.unina.informatica.app.data.model.CalendarPayload
 import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.EmptyStateCard
-import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.ui.components.TimeSlotBadge
+import it.unina.informatica.app.ui.components.cardBorderStroke
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,49 +72,59 @@ fun AgendaScreen(
     onOpenCourse: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    var tabIdx by remember { mutableIntStateOf(0) } // 0 = Esami DIETI, 1 = Orario Lezioni
+    var tabIdx by rememberSaveable { mutableIntStateOf(0) } // 0 = Esami DIETI, 1 = Orario Lezioni
 
     // Stato Esami
-    var examQuery by remember { mutableStateOf("") }
-    var onlyMyChannel by remember { mutableStateOf(false) }
-    var onlySaved by remember { mutableStateOf(false) }
+    var examQuery by rememberSaveable { mutableStateOf("") }
+    var onlyMyChannel by rememberSaveable { mutableStateOf(false) }
+    var onlySaved by rememberSaveable { mutableStateOf(false) }
+    var selectedExamYear by rememberSaveable { mutableStateOf("Tutti") }
 
     // Stato Orario
     var schedYear by remember(profile.year) { mutableIntStateOf(profile.year) }
     var schedChannel by remember(profile.channel) { mutableStateOf(profile.channel) }
-    var selectedDay by remember {
+    var selectedDay by rememberSaveable {
         mutableIntStateOf(ContentHelpers.todayDayNumber().coerceIn(1, 5))
     }
+
+    val examYearOptions = listOf("Tutti", "Primo Anno", "Secondo Anno", "Terzo Anno", "Esami a Scelta")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Agenda Didattica", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "Agenda Didattica",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             val pdfUrl = if (tabIdx == 0) calendar.pdfUrl else schedule.pdfUrl
             if (pdfUrl.isNotBlank()) {
                 AssistChip(
                     onClick = { SystemIntents.openCustomTab(context, pdfUrl) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp)) },
-                    label = { Text("PDF Ufficiale") },
+                    label = { Text("PDF") },
                 )
             }
         }
 
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf("Esami DIETI (${calendar.totalDates})", "Orario Lezioni").forEachIndexed { idx, label ->
+            listOf("Esami (${calendar.totalDates})", "Orario Lezioni").forEachIndexed { idx, label ->
                 SegmentedButton(
                     selected = tabIdx == idx,
                     onClick = { tabIdx = idx },
                     shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                    label = { Text(label) },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
@@ -120,32 +135,61 @@ fun AgendaScreen(
                 onValueChange = { examQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("Cerca esame, docente o sigla (es. reti, finzi, fg1)...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = {
+                    if (examQuery.isNotBlank()) {
+                        IconButton(onClick = { examQuery = "" }) { Icon(Icons.Rounded.Clear, "Pulisci") }
+                    }
+                },
+                placeholder = { Text("Cerca esame, docente o sigla...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = onlyMyChannel,
-                    onClick = { onlyMyChannel = !onlyMyChannel },
-                    label = { Text("Solo ${profile.channel}") },
-                )
-                FilterChip(
-                    selected = onlySaved,
-                    onClick = { onlySaved = !onlySaved },
-                    label = { Text("Salvati (${profile.savedExamIds.size})") },
-                )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    FilterChip(
+                        selected = onlyMyChannel,
+                        onClick = { onlyMyChannel = !onlyMyChannel },
+                        label = { Text("Solo ${profile.channel}") },
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = onlySaved,
+                        onClick = { onlySaved = !onlySaved },
+                        label = { Text("Salvati (${profile.savedExamIds.size})") },
+                    )
+                }
+                items(examYearOptions) { yr ->
+                    FilterChip(
+                        selected = selectedExamYear == yr,
+                        onClick = { selectedExamYear = yr },
+                        label = {
+                            Text(
+                                when (yr) {
+                                    "Primo Anno" -> "1° Anno"
+                                    "Secondo Anno" -> "2° Anno"
+                                    "Terzo Anno" -> "3° Anno"
+                                    "Esami a Scelta" -> "A scelta"
+                                    else -> "Tutti gli anni"
+                                }
+                            )
+                        },
+                    )
+                }
             }
 
-            val filtered = remember(calendar, examQuery, onlyMyChannel, onlySaved, profile) {
+            val filtered = remember(calendar, examQuery, onlyMyChannel, onlySaved, selectedExamYear, profile) {
                 val q = examQuery.trim().lowercase()
                 calendar.entries.filter { e ->
+                    if (!ContentHelpers.isRealExamEntry(e)) return@filter false
                     val okSaved = !onlySaved || e.id in profile.savedExamIds
-                    val okChan = !onlyMyChannel || e.channel.contains(profile.channel, true) || e.channel.contains("A-Z", true)
+                    val okYear = selectedExamYear == "Tutti" || e.yearGroup == selectedExamYear
+                    val okChan = !onlyMyChannel || ContentHelpers.matchesChannel(e.channel, profile.channel)
                     val okQuery = q.isBlank() ||
                         e.course.lowercase().contains(q) ||
                         e.aliases.lowercase().contains(q) ||
                         e.prof.lowercase().contains(q) ||
                         e.channel.lowercase().contains(q)
-                    okSaved && okChan && okQuery
+                    okSaved && okYear && okChan && okQuery
                 }
             }
 
@@ -159,17 +203,28 @@ fun AgendaScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(filtered, key = { it.id }) { entry ->
                         val isSaved = entry.id in profile.savedExamIds
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        val chanMeta = if (entry.channel.isNotBlank()) " • ${entry.channel}" else ""
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
+                        ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable(enabled = entry.repoCourse.isNotBlank()) {
+                                                onOpenCourse(entry.repoCourse)
+                                            },
+                                    ) {
                                         Text(entry.course, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         Text(
-                                            "${entry.prof} • ${entry.channel} • ${entry.yearGroup}",
+                                            "${entry.prof}$chanMeta • ${entry.yearGroup}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -177,7 +232,7 @@ fun AgendaScreen(
                                     Row {
                                         if (entry.email.isNotBlank()) {
                                             IconButton(onClick = { SystemIntents.openEmail(context, entry.email, entry.course, entry.prof) }) {
-                                                Icon(Icons.Rounded.Email, "Email")
+                                                Icon(Icons.Rounded.Email, "Email", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                         IconButton(onClick = { onToggleSaveExam(entry.id) }) {
@@ -190,19 +245,26 @@ fun AgendaScreen(
                                     }
                                 }
 
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     entry.dates.forEach { d ->
                                         val days = ContentHelpers.daysUntilIsoDate(d.iso)
                                         val isPast = (days ?: 1L) < 0L
                                         val label = buildString {
                                             append(d.display)
                                             if (d.isTentative) append(" ⚠")
-                                            if (days != null && days in 0L..14L) append(" (${days}g)")
+                                            if (days != null && days in 0L..14L) {
+                                                append(if (days == 0L) " (oggi)" else " (${days}g)")
+                                            }
                                         }
                                         AssistChip(
                                             onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
                                             leadingIcon = { Icon(Icons.Rounded.EventAvailable, null, Modifier.size(16.dp)) },
-                                            label = { Text(label, color = if (isPast) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface) },
+                                            label = {
+                                                Text(
+                                                    label,
+                                                    color = if (isPast) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            },
                                         )
                                     }
                                 }
@@ -221,8 +283,8 @@ fun AgendaScreen(
             }
         } else {
             // Orario Lezioni Settimanale
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1, 2, 3).forEach { y ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(1, 2, 3)) { y ->
                     FilterChip(
                         selected = schedYear == y,
                         onClick = {
@@ -234,8 +296,8 @@ fun AgendaScreen(
                 }
             }
             val channels = if (schedYear == 1) listOf("FG1", "FG2", "FG3") else listOf("FG1", "FG2")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                channels.forEach { ch ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(channels) { ch ->
                     FilterChip(
                         selected = schedChannel == ch,
                         onClick = { schedChannel = ch },
@@ -273,17 +335,17 @@ fun AgendaScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenCourse(lesson.course) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
                         ) {
                             Row(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                InfoBadge(
-                                    text = "${lesson.startTime}\n${lesson.endTime}",
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
+                                TimeSlotBadge(startTime = lesson.startTime, endTime = lesson.endTime)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(lesson.course, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text(lesson.professor, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

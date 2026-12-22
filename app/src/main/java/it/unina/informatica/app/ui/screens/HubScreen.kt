@@ -14,17 +14,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CatalogFile
@@ -45,6 +47,8 @@ import it.unina.informatica.app.ui.components.BetaBadge
 import it.unina.informatica.app.ui.components.SectionHeader
 import it.unina.informatica.app.ui.components.StatusPill
 import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.pluralIt
 import java.util.Locale
 
 @Composable
@@ -72,10 +76,18 @@ fun HubScreen(
     ) {
         item {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Carriera, Campus & Strumenti", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Carriera, Campus & Strumenti",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 if (BuildConfig.IS_BETA) BetaBadge()
             }
         }
@@ -115,10 +127,11 @@ fun HubScreen(
 
         if (oralFiles.isNotEmpty()) {
             item {
+                val coursesLabel = oralFiles.map { it.course }.distinct().take(3).joinToString(", ")
                 HubRowCard(
                     icon = Icons.Rounded.Quiz,
                     title = "Modalità Flashcard / Quiz Orale",
-                    subtitle = "${oralFiles.size} raccolte Markdown disponibili (${oralFiles.first().course})",
+                    subtitle = "${pluralIt(oralFiles.size, "raccolta disponibile", "raccolte disponibili")} ($coursesLabel)",
                     onClick = { onOpenFlashcards(oralFiles.first()) },
                 )
             }
@@ -140,9 +153,13 @@ fun HubScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenStatus),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorderStroke(),
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -171,7 +188,7 @@ fun HubScreen(
             HubRowCard(
                 icon = Icons.Rounded.Campaign,
                 title = "Community & Materiali Cercati",
-                subtitle = "${community.issues.size} richieste aperte • Contribuisci o segnala errori",
+                subtitle = "${pluralIt(community.issues.size, "richiesta aperta", "richieste aperte")} • Contribuisci o segnala errori",
                 onClick = onOpenCommunity,
             )
         }
@@ -191,7 +208,7 @@ fun HubScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    "Segrepass UNINA (Prenotazione Esami)" to "https://www.segrepass.unina.it/",
+                    "Segrepass UNINA (Prenotazione Esami)" to "https://www.segrepass1.unina.it/Welcome.do",
                     "Portale CdL Informatica DIETI" to "https://informatica.dieti.unina.it/index.php/it/",
                     "Portale Docenti UNINA" to "https://www.docenti.unina.it/",
                     "Guida GitHub Student Pack" to "https://github.com/Carloj005/UNINA-INFORMATICA/blob/master/info-generali/guida-github-education.md",
@@ -201,13 +218,18 @@ fun HubScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { SystemIntents.openCustomTab(context, url) },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorderStroke(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(8.dp))
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -228,9 +250,13 @@ private fun HubRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = cardBorderStroke(),
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

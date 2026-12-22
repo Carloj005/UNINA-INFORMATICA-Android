@@ -3,6 +3,8 @@ package it.unina.informatica.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,8 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -28,10 +30,12 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -43,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +62,7 @@ import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.ui.components.cardBorderStroke
 
 @Composable
 fun ArchiveScreen(
@@ -71,11 +77,14 @@ fun ArchiveScreen(
     onDeleteOffline: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    var sectionIndex by remember { mutableIntStateOf(0) } // 0=Catalogo, 1=Offline, 2=Preferiti
-    var query by remember { mutableStateOf("") }
-    var fullTextMode by remember { mutableStateOf(false) }
+    var sectionIndex by rememberSaveable { mutableIntStateOf(0) } // 0=Catalogo, 1=Offline, 2=Preferiti
+    var query by rememberSaveable { mutableStateOf("") }
+    var fullTextMode by rememberSaveable { mutableStateOf(false) }
+    var selectedCategory by rememberSaveable { mutableStateOf("Tutti") }
+    var visibleLimit by rememberSaveable { mutableIntStateOf(80) }
 
     LaunchedEffect(query, fullTextMode) {
+        visibleLimit = 80
         onSearch(query, fullTextMode)
     }
 
@@ -83,16 +92,26 @@ fun ArchiveScreen(
     val filesByPath = remember(allFiles) { allFiles.associateBy { it.urlPath } }
     val totalOfflineBytes = remember(offlineFiles) { offlineFiles.sumOf { it.sizeBytes } }
 
+    val quickCategories = listOf(
+        "Tutti" to "Tutti",
+        "slides" to "Slides",
+        "appunti" to "Appunti",
+        "esami/scritto" to "Tracce scritte",
+        "esami/orale" to "Orali",
+        "esercizi" to "Esercizi",
+        "progetti" to "Progetti",
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Archivio & Libreria Offline", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf("Catalogo (${allFiles.size})", "Offline (${offlineFiles.size})", "Preferiti (${favorites.size})")
+            listOf("Catalogo", "Offline (${offlineFiles.size})", "Preferiti (${favorites.size})")
                 .forEachIndexed { idx, label ->
                     SegmentedButton(
                         selected = sectionIndex == idx,
@@ -110,7 +129,11 @@ fun ArchiveScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 placeholder = {
-                    Text(if (fullTextMode) "Cerca testo dentro PDF/MD scaricati (es. Bellman-Ford)..." else "Cerca file, corsi, docenti (es. reti, apsd, sql)...")
+                    Text(
+                        if (fullTextMode) "Cerca dentro PDF/MD scaricati..." else "Cerca file, corso o docente...",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {
@@ -120,17 +143,36 @@ fun ArchiveScreen(
                 },
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(
-                    selected = !fullTextMode,
-                    onClick = { fullTextMode = false },
-                    label = { Text("Nomi file & corsi") },
-                )
-                FilterChip(
-                    selected = fullTextMode,
-                    onClick = { fullTextMode = true },
-                    label = { Text("Dentro PDF/MD offline (${offlineFiles.size})") },
-                )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = !fullTextMode,
+                        onClick = { fullTextMode = false },
+                        label = { Text("Nomi & corsi (${allFiles.size})") },
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = fullTextMode,
+                        onClick = { fullTextMode = true },
+                        label = { Text("Dentro PDF/MD offline (${offlineFiles.size})") },
+                    )
+                }
+            }
+
+            if (!fullTextMode) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(quickCategories) { (key, label) ->
+                        FilterChip(
+                            selected = selectedCategory == key,
+                            onClick = {
+                                selectedCategory = key
+                                visibleLimit = 80
+                            },
+                            label = { Text(label, maxLines = 1) },
+                        )
+                    }
+                }
             }
 
             if (fullTextMode) {
@@ -153,8 +195,11 @@ fun ArchiveScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        filesByPath[hit.urlPath]?.let { onOpenFile(it, (hit.pageNumber - 1).coerceAtLeast(0)) }
+                                        val target = filesByPath[hit.urlPath] ?: synthesizeCatalogFile(hit.urlPath, hit.fileName, hit.course, 0L)
+                                        onOpenFile(target, (hit.pageNumber - 1).coerceAtLeast(0))
                                     },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = cardBorderStroke(),
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(
@@ -177,16 +222,28 @@ fun ArchiveScreen(
                     }
                 }
             } else {
-                val displayList = if (query.isBlank()) allFiles.take(80) else searchResults
-                if (displayList.isEmpty()) {
+                val baseList = if (query.isBlank()) allFiles else searchResults
+                val filteredList = remember(baseList, selectedCategory) {
+                    if (selectedCategory == "Tutti") baseList
+                    else baseList.filter { it.cat.equals(selectedCategory, ignoreCase = true) }
+                }
+                val shownList = remember(filteredList, visibleLimit) { filteredList.take(visibleLimit) }
+
+                if (filteredList.isEmpty()) {
                     EmptyStateCard(
                         icon = Icons.Rounded.Search,
                         title = "Nessun file trovato",
-                        subtitle = "Prova con una sigla (es. rpd, apsd, tecweb) o il cognome del docente.",
+                        subtitle = "Prova con una sigla (es. rpd, apsd, tecweb) o rimuovi il filtro categoria.",
                     )
                 } else {
+                    Text(
+                        "${filteredList.size} documenti trovati" +
+                            if (shownList.size < filteredList.size) " • mostrati ${shownList.size}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(displayList, key = { it.urlPath }) { file ->
+                        items(shownList, key = { it.urlPath }) { file ->
                             FileListRow(
                                 file = file,
                                 isOffline = file.urlPath in offlinePathSet,
@@ -201,6 +258,16 @@ fun ArchiveScreen(
                                     )
                                 },
                             )
+                        }
+                        if (shownList.size < filteredList.size) {
+                            item(key = "load_more") {
+                                OutlinedButton(
+                                    onClick = { visibleLimit += 80 },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Mostra altri (${(filteredList.size - shownList.size).coerceAtMost(80)} di ${filteredList.size - shownList.size} rimanenti)")
+                                }
+                            }
                         }
                     }
                 }
@@ -223,10 +290,18 @@ fun ArchiveScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { filesByPath[off.urlPath]?.let { onOpenFile(it, null) } },
+                                .clickable {
+                                    val target = filesByPath[off.urlPath]
+                                        ?: synthesizeCatalogFile(off.urlPath, off.fileName, off.course, off.sizeBytes)
+                                    onOpenFile(target, null)
+                                },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -276,6 +351,25 @@ fun ArchiveScreen(
     }
 }
 
+private fun synthesizeCatalogFile(urlPath: String, fileName: String, course: String, sizeBytes: Long): CatalogFile {
+    val dot = fileName.lastIndexOf('.')
+    val ext = if (dot >= 0) fileName.substring(dot).lowercase() else ""
+    return CatalogFile(
+        urlPath = urlPath,
+        name = fileName,
+        ext = ext,
+        size = sizeBytes,
+        yearGroup = "",
+        course = course,
+        prof = "",
+        cat = "",
+        subpath = "",
+        dateIso = "",
+        dateDisplay = "",
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FileListRow(
     file: CatalogFile,
@@ -296,9 +390,13 @@ fun FileListRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = cardBorderStroke(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -314,7 +412,7 @@ fun FileListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     InfoBadge(text = file.cat)
                     InfoBadge(text = ContentHelpers.formatBytes(file.size))
                     if (isOffline) {
@@ -334,7 +432,7 @@ fun FileListRow(
                 )
             }
             IconButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, contentDescription = "Condividi")
+                Icon(Icons.Rounded.Share, contentDescription = "Condividi", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

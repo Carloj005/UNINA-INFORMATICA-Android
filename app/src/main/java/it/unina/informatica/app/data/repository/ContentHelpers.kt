@@ -2,12 +2,16 @@ package it.unina.informatica.app.data.repository
 
 import it.unina.informatica.app.data.model.AppReleasePayload
 import it.unina.informatica.app.data.model.CatalogFile
+import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.OralFlashcard
 import it.unina.informatica.app.data.model.ZipEntryPreview
 import java.io.File
 import java.text.Normalizer
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.zip.ZipInputStream
@@ -34,10 +38,62 @@ object ContentHelpers {
     fun buildFtsQuery(userInput: String): String {
         val tokens = normalizeForSearch(userInput)
             .split(' ')
-            .filter { it.length >= 2 }
+            .filter { it.isNotEmpty() }
             .take(8)
         if (tokens.isEmpty()) return ""
         return tokens.joinToString(" ") { "$it*" }
+    }
+
+    /**
+     * Verifica se un appello DIETI appartiene al canale selezionato dallo studente.
+     * Canali vuoti, "A-Z", "FG A-Z", "Tutti" o "Unico" valgono per tutti i canali.
+     */
+    fun matchesChannel(entryChannel: String, userChannel: String): Boolean {
+        val target = userChannel.trim()
+        if (target.isBlank() || target.equals("ALL", ignoreCase = true) || target.equals("Tutti", ignoreCase = true)) {
+            return true
+        }
+        val ch = entryChannel.trim()
+        if (ch.isBlank()) return true
+        if (ch.contains("A-Z", ignoreCase = true) ||
+            ch.equals("Tutti", ignoreCase = true) ||
+            ch.equals("Unico", ignoreCase = true)
+        ) {
+            return true
+        }
+        return ch.contains(target, ignoreCase = true)
+    }
+
+    /**
+     * Scarta righe-nota spezzate dal PDF DIETI (es. "Mutua docenti e date da Algebra",
+     * "nuovo regolamento (vedi date in", "tabella precedente)") che non rappresentano un docente reale.
+     */
+    fun isRealExamEntry(entry: ExamCalendarEntryDto): Boolean {
+        val profLow = entry.prof.trim().lowercase(Locale.ITALIAN)
+        if (profLow.isBlank()) return entry.dates.isNotEmpty()
+        val noteMarkers = listOf(
+            "mutua ",
+            "tabella precedente",
+            "vedi date",
+            "vedi calendario",
+            "nuovo regolamento",
+            "vecchio regolamento",
+            "tabella ii anno",
+            "tabella iii anno",
+        )
+        return noteMarkers.none { profLow.contains(it) }
+    }
+
+    /**
+     * Formatta un timestamp ISO-8601 UTC (es. `2026-12-22T09:00:46Z`) in data/ora locale italiana (`22/12/2026 10:00`).
+     */
+    fun formatIsoTimestampLocal(iso: String): String {
+        if (iso.isBlank()) return "—"
+        return runCatching {
+            val instant = Instant.parse(iso.trim())
+            val local = instant.atZone(ZoneId.systemDefault())
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ITALIAN).format(local)
+        }.getOrElse { iso }
     }
 
     /**
@@ -68,27 +124,88 @@ object ContentHelpers {
     }
 
     /**
-     * Trasforma i file Markdown di `esami/orale/` (es. `Domande Orale Riccio.md`, `Domande...md`)
-     * in flashcard Q&A interattive supportando sia intestazioni `### 1. ...` sia elenchi numerati `1. **Domanda**`.
+     * Trasforma i file Markdown di `esami/orale/` in flashcard Q&A interattive supportando tutti i formati
+     * reali del repository UNINA-INFORMATICA:
+     * 1. `**1. Domanda...**` (usato da Programmazione 1 Riccio, Sistemi Operativi Finzi, Economia Piccirillo)
+     * 2. `1. **Domanda...**`
+     * 3. Intestazioni `### 1. Domanda...` o `### Sessione X` (es. Architettura Rossi)
      */
     fun parseOralMarkdownFlashcards(markdown: String, sourceFileName: String): List<OralFlashcard> {
-        val cards = mutableListOf<OralFlashcard>()
-        val headingRegex = Regex("""(?m)^#{2,4}\s+(?:(\d+)[.)\-:\s]+)?(.+)$""")
-        val matches = headingRegex.findAll(markdown).toList()
+        val normalized = markdown.replace("\r\n", "\n")
 
-        if (matches.size >= 3) {
-            for (i in matches.indices) {
-                val m = matches[i]
-                val rawTitle = m.groupValues[2].trim().removePrefix("**").removeSuffix("**").trim()
-                val titleLow = rawTitle.lowercase(Locale.ITALIAN)
-                if (titleLow.contains("indice") || titleLow.contains("domande più quotate") ||
-                    titleLow.contains("come usare") || titleLow.contains("premessa")
-                ) {
-                    continue
-                }
+        // 1. Formato principale nel repo: `**1. Domanda...**`
+        val boldNumberedRegex = Regex("""(?m)^\*\*(\d+)[.)\-:\s]+(.+?)\*\*\s*$""")
+        val boldMatches = boldNumberedRegex.findAll(normalized).toList()
+        if (boldMatches.size >= 2) {
+            val sectionHeaderRegex = Regex("""(?m)^#{1,3}\s+.*$""")
+            val cards = mutableListOf<OralFlashcard>()
+            for (i in boldMatches.indices) {
+                val m = boldMatches[i]
+                val num = m.groupValues[1].toIntOrNull() ?: (i + 1)
+                val question = cleanInlineMarkdown(m.groupValues[2])
                 val start = m.range.last + 1
-                val end = if (i + 1 < matches.size) matches[i + 1].range.first else markdown.length
-                val answer = markdown.substring(start, end).trim()
+                val rawEnd = if (i + 1 < boldMatches.size) boldMatches[i + 1].range.first else normalized.length
+                val rawSlice = normalized.substring(start, rawEnd)
+                // Taglia eventuale intestazione `## Sezione N` successiva che precede la domanda successiva
+                val nextHeading = sectionHeaderRegex.find(rawSlice)
+                val answerSlice = if (nextHeading != null && nextHeading.range.first > 10) {
+                    rawSlice.substring(0, nextHeading.range.first)
+                } else {
+                    rawSlice
+                }
+                val answer = cleanBlockMarkdown(answerSlice)
+                if (answer.length < 10) continue
+                cards += OralFlashcard(
+                    id = "${sourceFileName}#${num}",
+                    number = num,
+                    question = question,
+                    answer = answer,
+                    sourceFile = sourceFileName,
+                )
+            }
+            if (cards.isNotEmpty()) return cards
+        }
+
+        // 2. Formato elenco numerato: `1. **Domanda**`
+        val itemRegex = Regex("""(?m)^(\d+)\.\s+\*\*(.+?)\*\*\s*$""")
+        val itemMatches = itemRegex.findAll(normalized).toList()
+        if (itemMatches.size >= 2) {
+            val cards = mutableListOf<OralFlashcard>()
+            for (i in itemMatches.indices) {
+                val m = itemMatches[i]
+                val start = m.range.last + 1
+                val end = if (i + 1 < itemMatches.size) itemMatches[i + 1].range.first else normalized.length
+                val answer = cleanBlockMarkdown(normalized.substring(start, end))
+                if (answer.isBlank()) continue
+                val num = m.groupValues[1].toIntOrNull() ?: (i + 1)
+                cards += OralFlashcard(
+                    id = "${sourceFileName}#${num}",
+                    number = num,
+                    question = cleanInlineMarkdown(m.groupValues[2]),
+                    answer = answer,
+                    sourceFile = sourceFileName,
+                )
+            }
+            if (cards.isNotEmpty()) return cards
+        }
+
+        // 3. Formato intestazioni `### 1. ...` / `### Sessione ...` (escludendo prefazioni/indici/meta)
+        val headingRegex = Regex("""(?m)^#{2,4}\s+(?:(\d+)[.)\-:\s]+)?(.+)$""")
+        val headingMatches = headingRegex.findAll(normalized).toList()
+        if (headingMatches.size >= 3) {
+            val skipKeywords = listOf(
+                "indice", "domande più quotate", "come usare", "premessa",
+                "informazioni generali", "resoconti ed esperienze", "disclaimer", "introduzione"
+            )
+            val cards = mutableListOf<OralFlashcard>()
+            for (i in headingMatches.indices) {
+                val m = headingMatches[i]
+                val rawTitle = cleanInlineMarkdown(m.groupValues[2])
+                val titleLow = rawTitle.lowercase(Locale.ITALIAN)
+                if (skipKeywords.any { titleLow.contains(it) }) continue
+                val start = m.range.last + 1
+                val end = if (i + 1 < headingMatches.size) headingMatches[i + 1].range.first else normalized.length
+                val answer = cleanBlockMarkdown(normalized.substring(start, end))
                 if (answer.length < 15) continue
                 val num = m.groupValues[1].toIntOrNull() ?: (cards.size + 1)
                 cards += OralFlashcard(
@@ -99,30 +216,32 @@ object ContentHelpers {
                     sourceFile = sourceFileName,
                 )
             }
+            if (cards.isNotEmpty()) return cards
         }
 
-        if (cards.isEmpty()) {
-            // Fallback: blocchi numerati `1. **Domanda**\nRisposta...`
-            val itemRegex = Regex("""(?m)^(\d+)\.\s+\*\*(.+?)\*\*\s*$""")
-            val itemMatches = itemRegex.findAll(markdown).toList()
-            for (i in itemMatches.indices) {
-                val m = itemMatches[i]
-                val start = m.range.last + 1
-                val end = if (i + 1 < itemMatches.size) itemMatches[i + 1].range.first else markdown.length
-                val answer = markdown.substring(start, end).trim()
-                if (answer.isBlank()) continue
-                val num = m.groupValues[1].toIntOrNull() ?: (i + 1)
-                cards += OralFlashcard(
-                    id = "${sourceFileName}#${num}",
-                    number = num,
-                    question = m.groupValues[2].trim(),
-                    answer = answer,
-                    sourceFile = sourceFileName,
-                )
+        return emptyList()
+    }
+
+    internal fun cleanInlineMarkdown(text: String): String = text
+        .replace(Regex("""\*\*(.+?)\*\*"""), "$1")
+        .replace(Regex("""\*(.+?)\*"""), "$1")
+        .replace(Regex("""`([^`]+)`"""), "$1")
+        .trim()
+
+    internal fun cleanBlockMarkdown(text: String): String = text
+        .lines()
+        .map { line ->
+            val trimmed = line.trim()
+            when {
+                trimmed == "---" || trimmed == "***" -> ""
+                trimmed.startsWith("* ") || trimmed.startsWith("- ") -> "• " + cleanInlineMarkdown(trimmed.substring(2))
+                trimmed.startsWith("> ") -> cleanInlineMarkdown(trimmed.substring(2))
+                else -> cleanInlineMarkdown(trimmed)
             }
         }
-        return cards
-    }
+        .joinToString("\n")
+        .replace(Regex("""\n{3,}"""), "\n\n")
+        .trim()
 
     fun listZipEntries(zipFile: File): List<ZipEntryPreview> {
         val out = mutableListOf<ZipEntryPreview>()

@@ -76,4 +76,24 @@ class CareerCalculatorTest {
             byName.getValue("Analisi e Progettazione di Algoritmi").missingPrerequisites,
         )
     }
+
+    @Test
+    fun prerequisiteGraphOrdersCoursesByAcademicYearAndSemester() {
+        val courses = listOf(
+            CourseDto(name = "Reti e Programmazione Distribuita", yearGroup = "Terzo Anno", semester = "Primo Semestre"),
+            CourseDto(name = "Programmazione 1", yearGroup = "Primo Anno", semester = "Primo Semestre"),
+            CourseDto(name = "Basi di Dati", yearGroup = "Secondo Anno", semester = "Primo Semestre"),
+            CourseDto(name = "Programmazione Object Oriented", yearGroup = "Primo Anno", semester = "Secondo Semestre"),
+        )
+        val orderedNames = CareerCalculator.buildPrerequisiteGraph(courses, emptySet()).map { it.course.name }
+        assertEquals(
+            listOf(
+                "Programmazione 1",
+                "Programmazione Object Oriented",
+                "Basi di Dati",
+                "Reti e Programmazione Distribuita",
+            ),
+            orderedNames,
+        )
+    }
 }

@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.CalendarContract
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -35,16 +37,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
+import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 import it.unina.informatica.app.ui.theme.StatusDegradedAmber
+import it.unina.informatica.app.ui.theme.StatusDegradedAmberDark
 import it.unina.informatica.app.ui.theme.StatusDownRed
+import it.unina.informatica.app.ui.theme.StatusDownRedDark
 import it.unina.informatica.app.ui.theme.StatusMaintenancePurple
+import it.unina.informatica.app.ui.theme.StatusMaintenancePurpleDark
 import it.unina.informatica.app.ui.theme.StatusOnlineGreen
+import it.unina.informatica.app.ui.theme.StatusOnlineGreenDark
 import java.io.File
 import java.net.URLEncoder
 import java.time.LocalDate
@@ -89,7 +97,7 @@ object SystemIntents {
     }
 
     fun openDocentiUnina(context: Context, profName: String) {
-        val q = URLEncoder.encode(profName.replace("Prof.", "").trim(), "UTF-8")
+        val q = URLEncoder.encode(profName.replace("Prof.", "").replace("Prof.ssa", "").trim(), "UTF-8")
         openCustomTab(context, "https://www.docenti.unina.it/#!/search?query=$q")
     }
 
@@ -106,9 +114,10 @@ object SystemIntents {
         val localDate = runCatching { LocalDate.parse(date.iso) }.getOrNull() ?: return
         val startMillis = localDate.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val endMillis = localDate.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val channelPart = if (entry.channel.isNotBlank()) " (${entry.channel})" else ""
         val intent = Intent(Intent.ACTION_INSERT).apply {
             data = CalendarContract.Events.CONTENT_URI
-            putExtra(CalendarContract.Events.TITLE, "Esame: ${entry.course} (${entry.channel})")
+            putExtra(CalendarContract.Events.TITLE, "Esame: ${entry.course}$channelPart")
             putExtra(
                 CalendarContract.Events.DESCRIPTION,
                 "Docente: ${entry.prof}\nEmail: ${entry.email}\n${entry.note}\nVerificare prenotazione su Segrepass."
@@ -172,13 +181,24 @@ object SystemIntents {
     }
 }
 
-fun statusColorFor(status: String): Color = when (status.lowercase()) {
-    "online" -> StatusOnlineGreen
-    "degraded" -> StatusDegradedAmber
-    "maintenance" -> StatusMaintenancePurple
-    "down" -> StatusDownRed
-    else -> Color(0xFF64748B)
+fun pluralIt(count: Int, singular: String, plural: String): String =
+    "$count ${if (count == 1) singular else plural}"
+
+@Composable
+fun statusColorFor(status: String): Color {
+    val isDark = LocalIsDarkTheme.current
+    return when (status.lowercase()) {
+        "online" -> if (isDark) StatusOnlineGreenDark else StatusOnlineGreen
+        "degraded" -> if (isDark) StatusDegradedAmberDark else StatusDegradedAmber
+        "maintenance" -> if (isDark) StatusMaintenancePurpleDark else StatusMaintenancePurple
+        "down" -> if (isDark) StatusDownRedDark else StatusDownRed
+        else -> if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+    }
 }
+
+@Composable
+fun cardBorderStroke(): BorderStroke =
+    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 fun StatusPill(
@@ -193,6 +213,7 @@ fun StatusPill(
         enabled = onClick != null,
         shape = RoundedCornerShape(999.dp),
         color = dotColor.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, dotColor.copy(alpha = 0.28f)),
         modifier = modifier,
     ) {
         Row(
@@ -246,15 +267,17 @@ fun SectionHeader(
 
 @Composable
 fun BetaBadge(modifier: Modifier = Modifier) {
+    val accent = if (LocalIsDarkTheme.current) StatusDegradedAmberDark else StatusDegradedAmber
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = StatusDegradedAmber.copy(alpha = 0.18f),
+        color = accent.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
         modifier = modifier,
     ) {
         Text(
             text = "BETA",
             style = MaterialTheme.typography.labelSmall,
-            color = StatusDegradedAmber,
+            color = accent,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -267,6 +290,7 @@ fun InfoBadge(
     text: String,
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines: Int = 1,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -278,10 +302,42 @@ fun InfoBadge(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
+    }
+}
+
+@Composable
+fun TimeSlotBadge(
+    startTime: String,
+    endTime: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = modifier.widthIn(min = 66.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = startTime,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                text = endTime,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -293,7 +349,8 @@ fun EmptyStateCard(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = cardBorderStroke(),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -304,9 +361,19 @@ fun EmptyStateCard(
         ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(10.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

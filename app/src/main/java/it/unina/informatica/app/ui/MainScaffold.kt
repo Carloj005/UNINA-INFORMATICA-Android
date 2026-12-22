@@ -9,34 +9,36 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Alignment
-import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CourseDto
@@ -65,22 +67,6 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     COURSES("Corsi", Icons.Rounded.School),
     AGENDA("Agenda", Icons.Rounded.CalendarMonth),
     HUB("Hub", Icons.Rounded.GridView),
-}
-
-private sealed interface OverlayRoute {
-    data class CourseDetail(val course: CourseDto) : OverlayRoute
-    data class FileViewer(val file: CatalogFile, val initialPage: Int? = null) : OverlayRoute
-    data class Career(val initialTab: Int = 0) : OverlayRoute
-    data class Maps(val initialQuery: String = "") : OverlayRoute
-    data class Flashcards(val file: CatalogFile) : OverlayRoute
-    data object Pomodoro : OverlayRoute
-    data class Community(
-        val title: String = "",
-        val body: String = "",
-        val isAppBetaFeedback: Boolean = false,
-    ) : OverlayRoute
-    data object Status : OverlayRoute
-    data object Settings : OverlayRoute
 }
 
 @Composable
@@ -116,8 +102,12 @@ fun MainAppHost(vm: AppStateViewModel) {
     val pendingDest by vm.pendingDestination.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    var currentTabIdx by remember { mutableIntStateOf(0) }
-    var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
+    var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
+    val overlayStack by vm.overlayStack.collectAsState()
+
+    fun pushOverlay(route: OverlayRoute) = vm.pushOverlay(route)
+    fun replaceTopOverlay(route: OverlayRoute) = vm.replaceTopOverlay(route)
+    fun popOverlay() = vm.popOverlay()
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -145,13 +135,13 @@ fun MainAppHost(vm: AppStateViewModel) {
     LaunchedEffect(pendingDest) {
         val dest = vm.consumeDestination() ?: return@LaunchedEffect
         when (dest) {
-            "home" -> { overlay = null; currentTabIdx = MainTab.HOME.ordinal }
-            "archive" -> { overlay = null; currentTabIdx = MainTab.ARCHIVE.ordinal }
-            "courses" -> { overlay = null; currentTabIdx = MainTab.COURSES.ordinal }
-            "agenda" -> { overlay = null; currentTabIdx = MainTab.AGENDA.ordinal }
-            "maps" -> overlay = OverlayRoute.Maps()
-            "career" -> overlay = OverlayRoute.Career(0)
-            "status" -> overlay = OverlayRoute.Status
+            "home" -> { vm.clearOverlays(); currentTabIdx = MainTab.HOME.ordinal }
+            "archive" -> { vm.clearOverlays(); currentTabIdx = MainTab.ARCHIVE.ordinal }
+            "courses" -> { vm.clearOverlays(); currentTabIdx = MainTab.COURSES.ordinal }
+            "agenda" -> { vm.clearOverlays(); currentTabIdx = MainTab.AGENDA.ordinal }
+            "maps" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Maps()) }
+            "career" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Career(0)) }
+            "status" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Status) }
         }
     }
 
@@ -167,12 +157,15 @@ fun MainAppHost(vm: AppStateViewModel) {
                 appendLine("Nota: trascina/allega il file nella pagina GitHub se stai aprendo la Issue nel browser.")
             }
         }
-        overlay = OverlayRoute.Community(draftTitle, draftBody)
+        pushOverlay(OverlayRoute.Community(draftTitle, draftBody))
         vm.clearIncomingShare()
     }
 
     if (!profileLoaded) {
-        Surface(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -194,150 +187,11 @@ fun MainAppHost(vm: AppStateViewModel) {
         val found = catalog.courses.firstOrNull { it.name.equals(name, true) }
             ?: catalog.courses.firstOrNull { it.name.contains(name, true) || name.contains(it.name, true) }
         if (found != null) {
-            overlay = OverlayRoute.CourseDetail(found)
+            pushOverlay(OverlayRoute.CourseDetail(found))
         } else {
-            overlay = null
+            vm.clearOverlays()
             currentTabIdx = MainTab.COURSES.ordinal
         }
-    }
-
-    val currentOverlay = overlay
-    BackHandler(enabled = currentOverlay != null) {
-        overlay = null
-    }
-    if (currentOverlay != null) {
-        when (currentOverlay) {
-            is OverlayRoute.CourseDetail -> {
-                val courseFiles = remember(allFiles, currentOverlay.course.name) {
-                    allFiles.filter { it.course == currentOverlay.course.name }
-                }
-                val offlinePaths = remember(offlineFiles) { offlineFiles.map { it.urlPath }.toSet() }
-                CourseDetailScreen(
-                    course = currentOverlay.course,
-                    files = courseFiles,
-                    calendar = calendar,
-                    isPinned = currentOverlay.course.name in profile.pinnedCourses,
-                    completedChecklist = completedChecklist,
-                    offlinePaths = offlinePaths,
-                    onBack = { overlay = null },
-                    onTogglePin = { vm.togglePinnedCourse(currentOverlay.course.name) },
-                    onToggleChecklist = { path -> vm.toggleChecklist(path, currentOverlay.course.name) },
-                    onOpenFile = { f -> overlay = OverlayRoute.FileViewer(f) },
-                    onOpenFlashcards = { f -> overlay = OverlayRoute.Flashcards(f) },
-                    onStartPomodoroForCourse = { cName ->
-                        vm.selectPomodoroCourse(cName)
-                        overlay = OverlayRoute.Pomodoro
-                    },
-                    onOpenReportIssue = { t, b -> overlay = OverlayRoute.Community(t, b) },
-                )
-            }
-            is OverlayRoute.FileViewer -> {
-                FileViewerScreen(
-                    file = currentOverlay.file,
-                    initialPage = currentOverlay.initialPage,
-                    pdfDarkMode = profile.pdfDarkMode,
-                    repo = vm.repo,
-                    onTogglePdfDarkMode = { vm.setPdfDarkMode(it) },
-                    onSwitchFile = { other -> overlay = OverlayRoute.FileViewer(other, null) },
-                    onBack = { overlay = null },
-                )
-            }
-            is OverlayRoute.Career -> {
-                CareerScreen(
-                    courses = catalog.courses,
-                    examRecords = examRecords,
-                    rules = graduationRules,
-                    initialTab = currentOverlay.initialTab,
-                    onSaveExam = vm::saveExamGrade,
-                    onDeleteExam = vm::removeExamGrade,
-                    onBack = { overlay = null },
-                )
-            }
-            is OverlayRoute.Maps -> {
-                CampusMapsScreen(
-                    campusData = campusPlaces,
-                    initialQuery = currentOverlay.initialQuery,
-                    onBack = { overlay = null },
-                )
-            }
-            is OverlayRoute.Flashcards -> {
-                FlashcardsScreen(
-                    sourceFile = currentOverlay.file,
-                    repo = vm.repo,
-                    masteredMap = flashcardProgress,
-                    onMarkCard = vm::setFlashcardMastered,
-                    onBack = { overlay = null },
-                )
-            }
-            OverlayRoute.Pomodoro -> {
-                PomodoroScreen(
-                    state = pomodoro,
-                    courses = catalog.courses,
-                    sessions = studySessions,
-                    onSelectCourse = vm::selectPomodoroCourse,
-                    onSetDuration = vm::setPomodoroDuration,
-                    onToggle = vm::togglePomodoro,
-                    onReset = vm::resetPomodoro,
-                    onBack = { overlay = null },
-                )
-            }
-            is OverlayRoute.Community -> {
-                val repoSlug = if (currentOverlay.isAppBetaFeedback) {
-                    "Carloj005/UNINA-INFORMATICA-Android"
-                } else {
-                    "Carloj005/UNINA-INFORMATICA"
-                }
-                CommunityScreen(
-                    community = community,
-                    isGithubLoggedIn = vm.isGithubLoggedIn(),
-                    prefillTitle = currentOverlay.title,
-                    prefillBody = currentOverlay.body,
-                    isAppBetaFeedback = currentOverlay.isAppBetaFeedback,
-                    onCreateNativeIssue = { title, body, labels, onDone ->
-                        vm.createNativeIssue(title, body, labels, repoSlug, onDone)
-                    },
-                    onBack = { overlay = null },
-                )
-            }
-            OverlayRoute.Status -> {
-                ServicesStatusScreen(
-                    status = dietiStatus,
-                    onRefresh = { vm.refreshAll(force = true) },
-                    onBack = { overlay = null },
-                )
-            }
-            OverlayRoute.Settings -> {
-                SettingsScreen(
-                    profile = profile,
-                    appRelease = appRelease,
-                    apkDownload = apkDownload,
-                    isGithubLoggedIn = vm.isGithubLoggedIn(),
-                    devicePrompt = devicePrompt,
-                    oauthMessage = oauthMessage,
-                    onUpdateAcademic = vm::updateAcademicProfile,
-                    onSetThemeMode = vm::setThemeMode,
-                    onSetDynamicColor = vm::setDynamicColor,
-                    onSetAmoledDark = vm::setAmoledDark,
-                    onUpdateNotifPrefs = vm::updateNotificationPrefs,
-                    onStartGithubLogin = vm::startGithubDeviceFlow,
-                    onDisconnectGithub = vm::disconnectGithub,
-                    onSyncGist = vm::syncBackupToGist,
-                    onRestoreGist = vm::restoreBackupFromGist,
-                    onExportLocalBackup = { uri -> vm.exportLocalBackupToUri(context, uri) },
-                    onImportLocalBackup = { uri -> vm.importLocalBackupFromUri(context, uri) },
-                    onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
-                    onOpenBetaFeedback = {
-                        overlay = OverlayRoute.Community(
-                            title = "[Beta v${BuildConfig.VERSION_NAME}] ",
-                            body = SystemIntents.buildBetaDiagnosticsBody(),
-                            isAppBetaFeedback = true,
-                        )
-                    },
-                    onBack = { overlay = null },
-                )
-            }
-        }
-        return
     }
 
     val careerSummary = remember(examRecords, graduationRules) {
@@ -346,99 +200,252 @@ fun MainAppHost(vm: AppStateViewModel) {
             graduationRules,
         )
     }
+    // Metti prima le raccolte Q&A con risposte rispetto ai soli elenchi di sessioni
     val oralMdFiles = remember(allFiles) {
-        allFiles.filter { it.isMarkdown && it.cat.contains("orale", ignoreCase = true) }
+        allFiles
+            .filter { it.isMarkdown && it.cat.contains("orale", ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<CatalogFile> {
+                    it.name.contains("rispost", ignoreCase = true) || it.name.contains("riccio", ignoreCase = true)
+                }.thenBy { it.course }
+            )
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            NavigationBar {
-                MainTab.entries.forEachIndexed { idx, tab ->
-                    NavigationBarItem(
-                        selected = currentTabIdx == idx,
-                        onClick = { currentTabIdx = idx },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
+    val openBetaFeedback = {
+        pushOverlay(
+            OverlayRoute.Community(
+                title = "[Beta v${BuildConfig.VERSION_NAME}] ",
+                body = SystemIntents.buildBetaDiagnosticsBody(),
+                isAppBetaFeedback = true,
+            )
+        )
+    }
+
+    BackHandler(enabled = overlayStack.isNotEmpty()) {
+        popOverlay()
+    }
+
+    // Mantiene lo Scaffold montato sotto gli overlay così scroll, ricerca e filtri non vanno mai persi al Back
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                ) {
+                    MainTab.entries.forEachIndexed { idx, tab ->
+                        NavigationBarItem(
+                            selected = currentTabIdx == idx,
+                            onClick = { currentTabIdx = idx },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label, maxLines = 1) },
+                        )
+                    }
+                }
+            },
+        ) { padding ->
+            Box(modifier = Modifier.padding(padding)) {
+                when (MainTab.entries[currentTabIdx]) {
+                    MainTab.HOME -> HomeScreen(
+                        profile = profile,
+                        catalog = catalog,
+                        allFiles = allFiles,
+                        calendar = calendar,
+                        schedule = schedule,
+                        dietiStatus = dietiStatus,
+                        readingProgress = readingProgress,
+                        appRelease = appRelease,
+                        apkDownload = apkDownload,
+                        isSyncing = isSyncing,
+                        onRefresh = { vm.refreshAll(force = true) },
+                        onOpenCourse = openCourseByName,
+                        onOpenFile = { f, pg -> pushOverlay(OverlayRoute.FileViewer(f, pg)) },
+                        onOpenAgenda = { currentTabIdx = MainTab.AGENDA.ordinal },
+                        onOpenStatus = { pushOverlay(OverlayRoute.Status) },
+                        onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
+                        onOpenBetaFeedback = openBetaFeedback,
+                        onDismissBetaBanner = vm::dismissBetaBanner,
+                    )
+                    MainTab.ARCHIVE -> ArchiveScreen(
+                        allFiles = allFiles,
+                        searchResults = searchResults,
+                        fullTextResults = fullTextResults,
+                        offlineFiles = offlineFiles,
+                        favorites = favorites,
+                        onSearch = vm::runSearch,
+                        onOpenFile = { f, pg -> pushOverlay(OverlayRoute.FileViewer(f, pg)) },
+                        onToggleFavorite = vm::toggleFavorite,
+                        onDeleteOffline = vm::deleteOfflineFile,
+                    )
+                    MainTab.COURSES -> CoursesScreen(
+                        courses = catalog.courses,
+                        pinnedCourses = profile.pinnedCourses,
+                        onTogglePin = vm::togglePinnedCourse,
+                        onOpenCourse = { c -> pushOverlay(OverlayRoute.CourseDetail(c)) },
+                    )
+                    MainTab.AGENDA -> AgendaScreen(
+                        profile = profile,
+                        calendar = calendar,
+                        schedule = schedule,
+                        onToggleSaveExam = vm::toggleSavedExam,
+                        onOpenRoomOnMap = { roomId -> pushOverlay(OverlayRoute.Maps(roomId)) },
+                        onOpenCourse = openCourseByName,
+                    )
+                    MainTab.HUB -> HubScreen(
+                        profile = profile,
+                        careerSummary = careerSummary,
+                        dietiStatus = dietiStatus,
+                        community = community,
+                        oralFiles = oralMdFiles,
+                        onOpenCareer = { tab -> pushOverlay(OverlayRoute.Career(tab)) },
+                        onOpenMaps = { pushOverlay(OverlayRoute.Maps()) },
+                        onOpenPomodoro = { pushOverlay(OverlayRoute.Pomodoro) },
+                        onOpenFlashcards = { f -> pushOverlay(OverlayRoute.Flashcards(f)) },
+                        onOpenCommunity = { pushOverlay(OverlayRoute.Community()) },
+                        onOpenBetaFeedback = openBetaFeedback,
+                        onOpenStatus = { pushOverlay(OverlayRoute.Status) },
+                        onOpenSettings = { pushOverlay(OverlayRoute.Settings) },
                     )
                 }
             }
-        },
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
-            when (MainTab.entries[currentTabIdx]) {
-                MainTab.HOME -> HomeScreen(
-                    profile = profile,
-                    catalog = catalog,
-                    allFiles = allFiles,
-                    calendar = calendar,
-                    schedule = schedule,
-                    dietiStatus = dietiStatus,
-                    readingProgress = readingProgress,
-                    appRelease = appRelease,
-                    apkDownload = apkDownload,
-                    isSyncing = isSyncing,
-                    onRefresh = { vm.refreshAll(force = true) },
-                    onOpenCourse = openCourseByName,
-                    onOpenFile = { f, pg -> overlay = OverlayRoute.FileViewer(f, pg) },
-                    onOpenAgenda = { currentTabIdx = MainTab.AGENDA.ordinal },
-                    onOpenStatus = { overlay = OverlayRoute.Status },
-                    onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
-                    onOpenBetaFeedback = {
-                        overlay = OverlayRoute.Community(
-                            title = "[Beta v${BuildConfig.VERSION_NAME}] ",
-                            body = SystemIntents.buildBetaDiagnosticsBody(),
-                            isAppBetaFeedback = true,
+        }
+
+        val currentOverlay = overlayStack.lastOrNull()
+        if (currentOverlay != null) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                when (currentOverlay) {
+                    is OverlayRoute.CourseDetail -> {
+                        val courseFiles = remember(allFiles, currentOverlay.course.name) {
+                            allFiles.filter { it.course == currentOverlay.course.name }
+                        }
+                        val offlinePaths = remember(offlineFiles) { offlineFiles.map { it.urlPath }.toSet() }
+                        CourseDetailScreen(
+                            course = currentOverlay.course,
+                            files = courseFiles,
+                            calendar = calendar,
+                            isPinned = currentOverlay.course.name in profile.pinnedCourses,
+                            completedChecklist = completedChecklist,
+                            offlinePaths = offlinePaths,
+                            onBack = ::popOverlay,
+                            onTogglePin = { vm.togglePinnedCourse(currentOverlay.course.name) },
+                            onToggleChecklist = { path -> vm.toggleChecklist(path, currentOverlay.course.name) },
+                            onOpenFile = { f -> pushOverlay(OverlayRoute.FileViewer(f)) },
+                            onOpenFlashcards = { f -> pushOverlay(OverlayRoute.Flashcards(f)) },
+                            onStartPomodoroForCourse = { cName ->
+                                vm.selectPomodoroCourse(cName)
+                                pushOverlay(OverlayRoute.Pomodoro)
+                            },
+                            onOpenReportIssue = { t, b -> pushOverlay(OverlayRoute.Community(t, b)) },
                         )
-                    },
-                    onDismissBetaBanner = vm::dismissBetaBanner,
-                )
-                MainTab.ARCHIVE -> ArchiveScreen(
-                    allFiles = allFiles,
-                    searchResults = searchResults,
-                    fullTextResults = fullTextResults,
-                    offlineFiles = offlineFiles,
-                    favorites = favorites,
-                    onSearch = vm::runSearch,
-                    onOpenFile = { f, pg -> overlay = OverlayRoute.FileViewer(f, pg) },
-                    onToggleFavorite = vm::toggleFavorite,
-                    onDeleteOffline = vm::deleteOfflineFile,
-                )
-                MainTab.COURSES -> CoursesScreen(
-                    courses = catalog.courses,
-                    pinnedCourses = profile.pinnedCourses,
-                    onTogglePin = vm::togglePinnedCourse,
-                    onOpenCourse = { c -> overlay = OverlayRoute.CourseDetail(c) },
-                )
-                MainTab.AGENDA -> AgendaScreen(
-                    profile = profile,
-                    calendar = calendar,
-                    schedule = schedule,
-                    onToggleSaveExam = vm::toggleSavedExam,
-                    onOpenRoomOnMap = { roomId -> overlay = OverlayRoute.Maps(roomId) },
-                    onOpenCourse = openCourseByName,
-                )
-                MainTab.HUB -> HubScreen(
-                    profile = profile,
-                    careerSummary = careerSummary,
-                    dietiStatus = dietiStatus,
-                    community = community,
-                    oralFiles = oralMdFiles,
-                    onOpenCareer = { tab -> overlay = OverlayRoute.Career(tab) },
-                    onOpenMaps = { overlay = OverlayRoute.Maps() },
-                    onOpenPomodoro = { overlay = OverlayRoute.Pomodoro },
-                    onOpenFlashcards = { f -> overlay = OverlayRoute.Flashcards(f) },
-                    onOpenCommunity = { overlay = OverlayRoute.Community() },
-                    onOpenBetaFeedback = {
-                        overlay = OverlayRoute.Community(
-                            title = "[Beta v${BuildConfig.VERSION_NAME}] ",
-                            body = SystemIntents.buildBetaDiagnosticsBody(),
-                            isAppBetaFeedback = true,
+                    }
+                    is OverlayRoute.FileViewer -> {
+                        FileViewerScreen(
+                            file = currentOverlay.file,
+                            initialPage = currentOverlay.initialPage,
+                            pdfDarkMode = profile.pdfDarkMode,
+                            repo = vm.repo,
+                            onTogglePdfDarkMode = { vm.setPdfDarkMode(it) },
+                            onSwitchFile = { other -> replaceTopOverlay(OverlayRoute.FileViewer(other, null)) },
+                            onBack = ::popOverlay,
                         )
-                    },
-                    onOpenStatus = { overlay = OverlayRoute.Status },
-                    onOpenSettings = { overlay = OverlayRoute.Settings },
-                )
+                    }
+                    is OverlayRoute.Career -> {
+                        CareerScreen(
+                            courses = catalog.courses,
+                            examRecords = examRecords,
+                            rules = graduationRules,
+                            initialTab = currentOverlay.initialTab,
+                            onSaveExam = vm::saveExamGrade,
+                            onDeleteExam = vm::removeExamGrade,
+                            onBack = ::popOverlay,
+                        )
+                    }
+                    is OverlayRoute.Maps -> {
+                        CampusMapsScreen(
+                            campusData = campusPlaces,
+                            initialQuery = currentOverlay.initialQuery,
+                            onBack = ::popOverlay,
+                        )
+                    }
+                    is OverlayRoute.Flashcards -> {
+                        FlashcardsScreen(
+                            sourceFile = currentOverlay.file,
+                            availableDecks = oralMdFiles,
+                            repo = vm.repo,
+                            masteredMap = flashcardProgress,
+                            onSelectDeck = { other -> replaceTopOverlay(OverlayRoute.Flashcards(other)) },
+                            onMarkCard = vm::setFlashcardMastered,
+                            onBack = ::popOverlay,
+                        )
+                    }
+                    OverlayRoute.Pomodoro -> {
+                        PomodoroScreen(
+                            state = pomodoro,
+                            courses = catalog.courses,
+                            pinnedCourses = profile.pinnedCourses,
+                            sessions = studySessions,
+                            onSelectCourse = vm::selectPomodoroCourse,
+                            onSetDuration = vm::setPomodoroDuration,
+                            onToggle = vm::togglePomodoro,
+                            onReset = vm::resetPomodoro,
+                            onBack = ::popOverlay,
+                        )
+                    }
+                    is OverlayRoute.Community -> {
+                        val repoSlug = if (currentOverlay.isAppBetaFeedback) {
+                            "Carloj005/UNINA-INFORMATICA-Android"
+                        } else {
+                            "Carloj005/UNINA-INFORMATICA"
+                        }
+                        CommunityScreen(
+                            community = community,
+                            isGithubLoggedIn = vm.isGithubLoggedIn(),
+                            prefillTitle = currentOverlay.title,
+                            prefillBody = currentOverlay.body,
+                            isAppBetaFeedback = currentOverlay.isAppBetaFeedback,
+                            onCreateNativeIssue = { title, body, labels, onDone ->
+                                vm.createNativeIssue(title, body, labels, repoSlug, onDone)
+                            },
+                            onBack = ::popOverlay,
+                        )
+                    }
+                    OverlayRoute.Status -> {
+                        ServicesStatusScreen(
+                            status = dietiStatus,
+                            onRefresh = { vm.refreshAll(force = true) },
+                            onBack = ::popOverlay,
+                        )
+                    }
+                    OverlayRoute.Settings -> {
+                        SettingsScreen(
+                            profile = profile,
+                            appRelease = appRelease,
+                            apkDownload = apkDownload,
+                            isGithubLoggedIn = vm.isGithubLoggedIn(),
+                            devicePrompt = devicePrompt,
+                            oauthMessage = oauthMessage,
+                            onUpdateAcademic = vm::updateAcademicProfile,
+                            onSetThemeMode = vm::setThemeMode,
+                            onSetDynamicColor = vm::setDynamicColor,
+                            onSetAmoledDark = vm::setAmoledDark,
+                            onUpdateNotifPrefs = vm::updateNotificationPrefs,
+                            onStartGithubLogin = vm::startGithubDeviceFlow,
+                            onDisconnectGithub = vm::disconnectGithub,
+                            onSyncGist = vm::syncBackupToGist,
+                            onRestoreGist = vm::restoreBackupFromGist,
+                            onExportLocalBackup = { uri -> vm.exportLocalBackupToUri(context, uri) },
+                            onImportLocalBackup = { uri -> vm.importLocalBackupFromUri(context, uri) },
+                            onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
+                            onOpenBetaFeedback = openBetaFeedback,
+                            onBack = ::popOverlay,
+                        )
+                    }
+                }
             }
         }
     }

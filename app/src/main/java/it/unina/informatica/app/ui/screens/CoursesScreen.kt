@@ -3,6 +3,8 @@ package it.unina.informatica.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +19,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
@@ -35,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -43,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +61,10 @@ import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.SectionHeader
 import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.pluralIt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CoursesScreen(
     courses: List<CourseDto>,
@@ -66,7 +72,7 @@ fun CoursesScreen(
     onTogglePin: (String) -> Unit,
     onOpenCourse: (CourseDto) -> Unit,
 ) {
-    var selectedYear by remember { mutableStateOf("Tutti") }
+    var selectedYear by rememberSaveable { mutableStateOf("Tutti") }
     val yearFilters = listOf("Tutti", "Fissati", "Primo Anno", "Secondo Anno", "Terzo Anno", "Esami a Scelta")
 
     val filtered = remember(courses, pinnedCourses, selectedYear) {
@@ -110,6 +116,8 @@ fun CoursesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpenCourse(course) },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorderStroke(),
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
@@ -126,12 +134,15 @@ fun CoursesScreen(
                                 IconButton(onClick = { onTogglePin(course.name) }) {
                                     Icon(
                                         Icons.Rounded.PushPin,
-                                        contentDescription = "Fissa corso",
-                                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        contentDescription = if (isPinned) "Rimuovi dai fissati" else "Fissa corso",
+                                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                     )
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 InfoBadge(text = "${course.yearGroup} • ${course.semester}")
                                 InfoBadge(text = "${course.cfu} CFU")
                                 InfoBadge(
@@ -142,7 +153,9 @@ fun CoursesScreen(
                             }
                             val teamsCount = course.profs.count { it.teamsCode.isNotBlank() || it.teamsUrl.isNotBlank() }
                             Text(
-                                "${course.profs.size} docenti • $teamsCount codici Teams • Propedeuticità: ${course.propedeuticita.ifBlank { "Nessuna" }}",
+                                "${pluralIt(course.profs.size, "docente", "docenti")} • " +
+                                    "${pluralIt(teamsCount, "codice Teams", "codici Teams")} • " +
+                                    "Propedeuticità: ${course.propedeuticita.ifBlank { "Nessuna" }}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -156,7 +169,7 @@ fun CoursesScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CourseDetailScreen(
     course: CourseDto,
@@ -189,13 +202,22 @@ fun CourseDetailScreen(
     }
     val progressRatio = if (studyableFiles.isNotEmpty()) studiedCount.toFloat() / studyableFiles.size else 0f
 
-    val profEmailMap = remember(calendar, course.name) {
-        calendar.entries
-            .filter { it.repoCourse.equals(course.name, ignoreCase = true) && it.email.isNotBlank() }
-            .associate { it.prof.lowercase() to it.email }
+    val courseExams = remember(calendar, course.name) {
+        calendar.entries.filter {
+            ContentHelpers.isRealExamEntry(it) && (
+                it.repoCourse.equals(course.name, ignoreCase = true) ||
+                    it.course.equals(course.name, ignoreCase = true)
+                )
+        }
+    }
+    val profEmailEntries = remember(courseExams) {
+        courseExams.filter { it.email.isNotBlank() }.map {
+            ContentHelpers.normalizeForSearch(it.prof) to it.email
+        }
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text(course.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -233,9 +255,13 @@ fun CourseDetailScreen(
         ) {
             // Scheda info + progresso studio
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             InfoBadge(text = "${course.cfu} CFU")
                             if (course.ssd.isNotBlank()) InfoBadge(text = course.ssd)
                             InfoBadge(text = "${course.yearGroup} • ${course.semester}")
@@ -250,14 +276,15 @@ fun CourseDetailScreen(
                         if (studyableFiles.isNotEmpty()) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Progresso studio: $studiedCount / ${studyableFiles.size} lezioni completate (${(progressRatio * 100).toInt()}%)",
+                                "Progresso studio: $studiedCount / ${studyableFiles.size} " +
+                                    "${if (studyableFiles.size == 1) "file" else "file"} completati (${(progressRatio * 100).toInt()}%)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             LinearProgressIndicator(progress = { progressRatio }, modifier = Modifier.fillMaxWidth())
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AssistChip(
                                 onClick = { onStartPomodoroForCourse(course.name) },
                                 leadingIcon = { Icon(Icons.Rounded.Timer, null, Modifier.size(16.dp)) },
@@ -281,24 +308,37 @@ fun CourseDetailScreen(
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     course.profs.forEach { prof ->
-                        val matchedEmail = profEmailMap.entries.firstOrNull { (k, _) ->
-                            val lastName = prof.display.split(" ").lastOrNull()?.lowercase().orEmpty()
-                            lastName.length >= 3 && k.contains(lastName)
-                        }?.value.orEmpty()
+                        val normProf = ContentHelpers.normalizeForSearch(
+                            prof.display.replace("Prof.ssa", "", true).replace("Prof.", "", true)
+                        )
+                        val profTokens = normProf.split(' ').filter { it.length >= 3 }
+                        val matchedEmail = profEmailEntries.firstOrNull { (calProf, _) ->
+                            (normProf.isNotBlank() && (calProf.contains(normProf) || normProf.contains(calProf))) ||
+                                (profTokens.isNotEmpty() && profTokens.last().let { last -> calProf.contains(last) } &&
+                                    (profTokens.size == 1 || calProf.contains(profTokens.first())))
+                        }?.second.orEmpty()
 
-                        Card {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
+                        ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(prof.display, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(prof.display, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Spacer(Modifier.width(8.dp))
                                     InfoBadge(text = "${prof.fileCount} file")
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     if (prof.teamsCode.isNotBlank()) {
-                                        OutlinedButton(
+                                        AssistChip(
                                             onClick = {
                                                 SystemIntents.copyToClipboard(
                                                     context,
@@ -306,26 +346,61 @@ fun CourseDetailScreen(
                                                     prof.teamsCode,
                                                     "Codice Teams copiato: ${prof.teamsCode}"
                                                 )
-                                            }
-                                        ) {
-                                            Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Teams: ${prof.teamsCode}")
-                                        }
+                                            },
+                                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
+                                            label = { Text("Teams: ${prof.teamsCode}") },
+                                        )
                                     } else if (prof.teamsUrl.startsWith("https://")) {
-                                        OutlinedButton(onClick = { SystemIntents.openCustomTab(context, prof.teamsUrl) }) {
-                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Apri Teams")
-                                        }
+                                        AssistChip(
+                                            onClick = { SystemIntents.openCustomTab(context, prof.teamsUrl) },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp)) },
+                                            label = { Text("Apri Teams") },
+                                        )
                                     }
                                     if (matchedEmail.isNotBlank()) {
-                                        IconButton(onClick = { SystemIntents.openEmail(context, matchedEmail, course.name, prof.display) }) {
-                                            Icon(Icons.Rounded.Email, "Email docente")
-                                        }
+                                        AssistChip(
+                                            onClick = { SystemIntents.openEmail(context, matchedEmail, course.name, prof.display) },
+                                            leadingIcon = { Icon(Icons.Rounded.Email, null, Modifier.size(16.dp)) },
+                                            label = { Text("Email") },
+                                        )
                                     }
-                                    IconButton(onClick = { SystemIntents.openDocentiUnina(context, prof.display) }) {
-                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Pagina Docenti UNINA")
+                                    AssistChip(
+                                        onClick = { SystemIntents.openDocentiUnina(context, prof.display) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp)) },
+                                        label = { Text("Docenti UNINA") },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Appelli DIETI del corso
+            if (courseExams.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Appelli d'esame DIETI", subtitle = "Tocca una data per aggiungerla al calendario")
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        courseExams.forEach { entry ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = cardBorderStroke(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        entry.prof + if (entry.channel.isNotBlank()) " • ${entry.channel}" else "",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        entry.dates.forEach { d ->
+                                            AssistChip(
+                                                onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
+                                                leadingIcon = { Icon(Icons.Rounded.EventAvailable, null, Modifier.size(15.dp)) },
+                                                label = { Text(d.display + if (d.isTentative) " ⚠" else "") },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -349,33 +424,47 @@ fun CourseDetailScreen(
                 }
             }
 
-            items(filteredFiles, key = { it.urlPath }) { file ->
-                val checked = file.urlPath in completedChecklist
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenFile(file) },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            if (filteredFiles.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.School,
+                        title = "Nessun materiale caricato per ora",
+                        subtitle = "Puoi contribuire inviando appunti o tracce dall'icona bandiera in alto.",
+                    )
+                }
+            } else {
+                items(filteredFiles, key = { it.urlPath }) { file ->
+                    val checked = file.urlPath in completedChecklist
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenFile(file) },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorderStroke(),
                     ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { onToggleChecklist(file.urlPath) },
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${file.prof} • ${file.cat} • ${ContentHelpers.formatBytes(file.size)}" +
-                                    if (file.urlPath in offlinePaths) " • Offline" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { onToggleChecklist(file.urlPath) },
                             )
-                        }
-                        if (file.isMarkdown && file.cat.contains("orale", ignoreCase = true)) {
-                            IconButton(onClick = { onOpenFlashcards(file) }) {
-                                Icon(Icons.Rounded.Quiz, "Apri come Flashcard", tint = MaterialTheme.colorScheme.primary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${file.prof} • ${file.cat} • ${ContentHelpers.formatBytes(file.size)}" +
+                                        if (file.urlPath in offlinePaths) " • Offline" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (file.isMarkdown && file.cat.contains("orale", ignoreCase = true)) {
+                                IconButton(onClick = { onOpenFlashcards(file) }) {
+                                    Icon(Icons.Rounded.Quiz, "Apri come Flashcard", tint = MaterialTheme.colorScheme.primary)
+                                }
                             }
                         }
                     }

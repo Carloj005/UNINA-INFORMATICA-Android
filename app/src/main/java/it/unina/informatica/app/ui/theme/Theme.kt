@@ -10,7 +10,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -24,18 +26,25 @@ import it.unina.informatica.app.data.model.ThemeMode
 val UninaBlue = Color(0xFF1D4ED8)
 val UninaBlueDeep = Color(0xFF0F2C59)
 val UninaBlueLight = Color(0xFF60A5FA)
-val UninaSlateBgLight = Color(0xFFF4F7FB)
+val UninaSlateBgLight = Color(0xFFF3F6FB)
 val UninaSlateSurfaceLight = Color(0xFFFFFFFF)
-val UninaSlateSurfaceVariantLight = Color(0xFFE8EEF7)
+val UninaSlateSurfaceVariantLight = Color(0xFFE7EEF8)
 
-val UninaSlateBgDark = Color(0xFF0B1220)
-val UninaSlateSurfaceDark = Color(0xFF111B2E)
-val UninaSlateSurfaceVariantDark = Color(0xFF1A2740)
+val UninaSlateBgDark = Color(0xFF0A111F)
+val UninaSlateSurfaceDark = Color(0xFF111C30)
+val UninaSlateSurfaceVariantDark = Color(0xFF1A2942)
 
-val StatusOnlineGreen = Color(0xFF16A34A)
+// Status semantic colors (Light & Dark WCAG AA >= 4.5:1)
+val StatusOnlineGreen = Color(0xFF15803D)
+val StatusOnlineGreenDark = Color(0xFF4ADE80)
 val StatusDegradedAmber = Color(0xFFB45309)
+val StatusDegradedAmberDark = Color(0xFFFBBF24)
 val StatusMaintenancePurple = Color(0xFF7C3AED)
+val StatusMaintenancePurpleDark = Color(0xFFC084FC)
 val StatusDownRed = Color(0xFFDC2626)
+val StatusDownRedDark = Color(0xFFF87171)
+
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 private val UninaLightColors = lightColorScheme(
     primary = UninaBlue,
@@ -44,7 +53,7 @@ private val UninaLightColors = lightColorScheme(
     onPrimaryContainer = UninaBlueDeep,
     secondary = Color(0xFF334155),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE2E8F0),
+    secondaryContainer = Color(0xFFE2EBF6),
     onSecondaryContainer = Color(0xFF0F172A),
     tertiary = Color(0xFF0284C7),
     onTertiary = Color.White,
@@ -56,20 +65,29 @@ private val UninaLightColors = lightColorScheme(
     onSurface = Color(0xFF0F172A),
     surfaceVariant = UninaSlateSurfaceVariantLight,
     onSurfaceVariant = Color(0xFF475569),
+    surfaceDim = Color(0xFFE5ECF5),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF8FAFD),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF0F5FC),
+    surfaceContainerHighest = Color(0xFFFFFFFF),
     outline = Color(0xFFCBD5E1),
-    outlineVariant = Color(0xFFE2E8F0),
+    outlineVariant = Color(0xFFDDE5F0),
     error = Color(0xFFB91C1C),
     onError = Color.White,
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D),
 )
 
 private val UninaDarkColors = darkColorScheme(
     primary = UninaBlueLight,
-    onPrimary = Color(0xFF082047),
-    primaryContainer = Color(0xFF17366E),
+    onPrimary = Color(0xFF071E42),
+    primaryContainer = Color(0xFF16356B),
     onPrimaryContainer = Color(0xFFDBEAFE),
     secondary = Color(0xFF94A3B8),
     onSecondary = Color(0xFF0F172A),
-    secondaryContainer = Color(0xFF1E293B),
+    secondaryContainer = Color(0xFF1A2942),
     onSecondaryContainer = Color(0xFFE2E8F0),
     tertiary = Color(0xFF38BDF8),
     onTertiary = Color(0xFF082F49),
@@ -80,11 +98,20 @@ private val UninaDarkColors = darkColorScheme(
     surface = UninaSlateSurfaceDark,
     onSurface = Color(0xFFF1F5F9),
     surfaceVariant = UninaSlateSurfaceVariantDark,
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF1E293B),
+    onSurfaceVariant = Color(0xFFA3B3C9),
+    surfaceDim = Color(0xFF080E1A),
+    surfaceBright = Color(0xFF1E2F4C),
+    surfaceContainerLowest = Color(0xFF080E1A),
+    surfaceContainerLow = Color(0xFF0F1A2C),
+    surfaceContainer = Color(0xFF111D31),
+    surfaceContainerHigh = Color(0xFF16243D),
+    surfaceContainerHighest = Color(0xFF15233A),
+    outline = Color(0xFF334766),
+    outlineVariant = Color(0xFF21324E),
     error = Color(0xFFF87171),
     onError = Color(0xFF450A0A),
+    errorContainer = Color(0xFF5C1515),
+    onErrorContainer = Color(0xFFFECACA),
 )
 
 private val UninaTypography = Typography(
@@ -124,8 +151,13 @@ fun UninaTheme(
     val colorScheme = if (isDark && amoledDark) {
         baseScheme.copy(
             background = Color.Black,
-            surface = Color(0xFF0A0A0D),
-            surfaceVariant = Color(0xFF14161C),
+            surface = Color(0xFF0A0C12),
+            surfaceVariant = Color(0xFF151924),
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF090B10),
+            surfaceContainer = Color(0xFF0D1017),
+            surfaceContainerHigh = Color(0xFF131722),
+            surfaceContainerHighest = Color(0xFF10141E),
         )
     } else {
         baseScheme
@@ -142,9 +174,11 @@ fun UninaTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = UninaTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalIsDarkTheme provides isDark) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = UninaTypography,
+            content = content,
+        )
+    }
 }

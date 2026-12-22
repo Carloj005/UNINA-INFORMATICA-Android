@@ -7,12 +7,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,13 +21,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
@@ -68,8 +69,10 @@ import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.StatusPill
 import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.pluralIt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CommunityScreen(
     community: CommunityPayload,
@@ -87,6 +90,7 @@ fun CommunityScreen(
     var feedback by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -112,7 +116,11 @@ fun CommunityScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             if (isAppBetaFeedback) {
@@ -135,7 +143,7 @@ fun CommunityScreen(
                             onValueChange = { title = it },
                             label = {
                                 Text(
-                                    if (isAppBetaFeedback) "Titolo (es. [Beta] Problema schermata Agenda)"
+                                    if (isAppBetaFeedback) "Titolo (es. [Beta] Problema Agenda)"
                                     else "Titolo (es. [Materiale] Appunti Reti)"
                                 )
                             },
@@ -157,7 +165,7 @@ fun CommunityScreen(
                         feedback?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (isGithubLoggedIn) {
                                 Button(
                                     enabled = !submitting && title.isNotBlank(),
@@ -200,34 +208,38 @@ fun CommunityScreen(
                 }
             }
 
-            item {
-                Text(
-                    "Bacheca \"Materiali cercati\" (${community.issues.size} aperte)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            if (community.issues.isEmpty()) {
+            if (!isAppBetaFeedback) {
                 item {
-                    EmptyStateCard(
-                        Icons.Rounded.Campaign,
-                        "Nessuna richiesta aperta al momento",
-                        "La bacheca si aggiorna automaticamente via GitHub Pages (zero rate-limit su eduroam).",
+                    Text(
+                        "Bacheca \"Materiali cercati\" (${pluralIt(community.issues.size, "aperta", "aperte")})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
-            } else {
-                items(community.issues, key = { it.number }) { issue ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { SystemIntents.openCustomTab(context, issue.htmlUrl) },
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("#${issue.number} • ${issue.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                issue.labels.take(3).forEach { lb -> InfoBadge(lb) }
-                                if (issue.author.isNotBlank()) InfoBadge("@${issue.author}")
+
+                if (community.issues.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            Icons.Rounded.Campaign,
+                            "Nessuna richiesta aperta al momento",
+                            "La bacheca si aggiorna automaticamente via GitHub Pages (zero rate-limit su eduroam).",
+                        )
+                    }
+                } else {
+                    items(community.issues, key = { it.number }) { issue ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { SystemIntents.openCustomTab(context, issue.htmlUrl) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("#${issue.number} • ${issue.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    issue.labels.take(3).forEach { lb -> InfoBadge(lb) }
+                                    if (issue.author.isNotBlank()) InfoBadge("@${issue.author}")
+                                }
                             }
                         }
                     }
@@ -245,7 +257,12 @@ fun ServicesStatusScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val formattedCheckedAt = remember(status.checkedAt) {
+        ContentHelpers.formatIsoTimestampLocal(status.checkedAt)
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("Stato Servizi UNINA") },
@@ -266,7 +283,11 @@ fun ServicesStatusScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -278,7 +299,7 @@ fun ServicesStatusScreen(
                         }
                         Text(status.summary.ifBlank { "Monitoraggio automatico ogni 30 minuti." }, style = MaterialTheme.typography.bodySmall)
                         Text(
-                            "Ultimo controllo: ${status.checkedAt.ifBlank { "—" }} • Uptime recente: ${status.uptimePct?.let { "$it%" } ?: "—"}",
+                            "Ultimo controllo: $formattedCheckedAt • Uptime recente: ${status.uptimePct?.let { "$it%" } ?: "—"}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -292,9 +313,13 @@ fun ServicesStatusScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { SystemIntents.openCustomTab(context, svc.url) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -302,6 +327,7 @@ fun ServicesStatusScreen(
                             Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(svc.detail.ifBlank { svc.url }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Spacer(Modifier.width(8.dp))
                         StatusPill(status = svc.status, label = svc.status.replaceFirstChar { it.uppercase() })
                     }
                 }
@@ -310,7 +336,7 @@ fun ServicesStatusScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     profile: UserProfile,
@@ -348,6 +374,7 @@ fun SettingsScreen(
     val hasUpdate = ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("Impostazioni & Backup") },
@@ -366,10 +393,14 @@ fun SettingsScreen(
         ) {
             // Profilo accademico
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Profilo Studente", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf(1, 2, 3).forEach { y ->
                                 FilterChip(
                                     selected = profile.year == y,
@@ -382,7 +413,7 @@ fun SettingsScreen(
                             }
                         }
                         val channels = if (profile.year == 1) listOf("FG1", "FG2", "FG3") else listOf("FG1", "FG2")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             channels.forEach { ch ->
                                 FilterChip(
                                     selected = profile.channel == ch,
@@ -397,10 +428,14 @@ fun SettingsScreen(
 
             // Tema e aspetto
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Aspetto & Tema", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf(
                                 ThemeMode.SYSTEM to "Sistema",
                                 ThemeMode.LIGHT to "Chiaro",
@@ -433,7 +468,11 @@ fun SettingsScreen(
 
             // Notifiche WorkManager
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Notifiche in Background", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         ToggleSettingRow(
@@ -466,7 +505,11 @@ fun SettingsScreen(
 
             // Backup Locale JSON
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Backup Locale (Libretto, Checklist & Progressi)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -493,7 +536,11 @@ fun SettingsScreen(
 
             // Login GitHub OAuth Device Flow Opzionale + Backup Gist Privato
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Account GitHub Opzionale (OAuth Device Flow)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
@@ -530,10 +577,13 @@ fun SettingsScreen(
                                 Text("Collega account GitHub")
                             }
                             devicePrompt?.let { p ->
-                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                ) {
                                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text("Codice: ${p.userCode}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             OutlinedButton(onClick = { SystemIntents.copyToClipboard(context, "Codice GitHub", p.userCode) }) {
                                                 Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
                                                 Spacer(Modifier.width(4.dp))
@@ -556,7 +606,11 @@ fun SettingsScreen(
 
             // Versione & Auto-Updater GitHub Releases
             item {
-                Card {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -587,7 +641,7 @@ fun SettingsScreen(
                                 Text("Aggiorna a v${appRelease.versionName}")
                             }
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (BuildConfig.IS_BETA) {
                                     Button(onClick = onOpenBetaFeedback) {
                                         Icon(Icons.Rounded.BugReport, null, Modifier.size(16.dp))
@@ -617,7 +671,10 @@ private fun ToggleSettingRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

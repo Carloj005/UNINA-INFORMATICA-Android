@@ -3,6 +3,7 @@ package it.unina.informatica.app.ui
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,6 +19,7 @@ import it.unina.informatica.app.data.model.CampusPlacesPayload
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CatalogPayload
 import it.unina.informatica.app.data.model.CommunityPayload
+import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.DeviceCodePrompt
 import it.unina.informatica.app.data.model.DietiStatusPayload
 import it.unina.informatica.app.data.model.FullTextMatch
@@ -61,12 +63,49 @@ data class ApkDownloadState(
     val error: String? = null,
 )
 
+sealed interface OverlayRoute {
+    data class CourseDetail(val course: CourseDto) : OverlayRoute
+    data class FileViewer(val file: CatalogFile, val initialPage: Int? = null) : OverlayRoute
+    data class Career(val initialTab: Int = 0) : OverlayRoute
+    data class Maps(val initialQuery: String = "") : OverlayRoute
+    data class Flashcards(val file: CatalogFile) : OverlayRoute
+    data object Pomodoro : OverlayRoute
+    data class Community(
+        val title: String = "",
+        val body: String = "",
+        val isAppBetaFeedback: Boolean = false,
+    ) : OverlayRoute
+    data object Status : OverlayRoute
+    data object Settings : OverlayRoute
+}
+
 class AppStateViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as UninaApp
     val repo = app.container.repository
 
     private val _profileLoaded = MutableStateFlow(false)
     val profileLoaded: StateFlow<Boolean> = _profileLoaded.asStateFlow()
+
+    private val _overlayStack = MutableStateFlow<List<OverlayRoute>>(emptyList())
+    val overlayStack: StateFlow<List<OverlayRoute>> = _overlayStack.asStateFlow()
+
+    fun pushOverlay(route: OverlayRoute) {
+        _overlayStack.value = _overlayStack.value + route
+    }
+
+    fun replaceTopOverlay(route: OverlayRoute) {
+        val cur = _overlayStack.value
+        _overlayStack.value = if (cur.isNotEmpty()) cur.dropLast(1) + route else listOf(route)
+    }
+
+    fun popOverlay() {
+        val cur = _overlayStack.value
+        if (cur.isNotEmpty()) _overlayStack.value = cur.dropLast(1)
+    }
+
+    fun clearOverlays() {
+        if (_overlayStack.value.isNotEmpty()) _overlayStack.value = emptyList()
+    }
 
     val profile: StateFlow<UserProfile> = repo.prefs.profileFlow
         .onEach { _profileLoaded.value = true }
@@ -151,6 +190,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     val pendingDestination: StateFlow<String?> = _pendingDestination.asStateFlow()
 
     private var pomodoroJob: Job? = null
+    private var searchJob: Job? = null
     private var oauthPollJob: Job? = null
 
     init {
@@ -279,16 +319,31 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun runSearch(query: String, fullTextOffline: Boolean) {
-        viewModelScope.launch {
-            if (query.isBlank()) {
-                _searchResults.value = emptyList()
-                _fullTextResults.value = emptyList()
-                return@launch
-            }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _searchResults.value = emptyList()
+            _fullTextResults.value = emptyList()
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(180L)
             if (fullTextOffline) {
                 _fullTextResults.value = repo.searchOfflineFullText(query)
             } else {
-                _searchResults.value = repo.searchCatalog(query)
+                val ftsHits = repo.searchCatalog(query)
+                if (ftsHits.isNotEmpty()) {
+                    _searchResults.value = ftsHits
+                } else {
+                    val needle = ContentHelpers.normalizeForSearch(query)
+                    _searchResults.value = if (needle.isBlank()) {
+                        emptyList()
+                    } else {
+                        allFiles.value.filter { f ->
+                            ContentHelpers.normalizeForSearch("${f.name} ${f.course} ${f.prof} ${f.cat} ${f.subpath}")
+                                .contains(needle)
+                        }.take(250)
+                    }
+                }
             }
         }
     }
@@ -343,14 +398,16 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
             _pomodoro.value = current.copy(isRunning = false)
             return
         }
+        val endAtMs = SystemClock.elapsedRealtime() + current.remainingSeconds.coerceAtLeast(1) * 1000L
         _pomodoro.value = current.copy(isRunning = true)
         pomodoroJob?.cancel()
         pomodoroJob = viewModelScope.launch {
-            while (_pomodoro.value.isRunning && _pomodoro.value.remainingSeconds > 0) {
-                delay(1000L)
-                val next = _pomodoro.value.remainingSeconds - 1
-                _pomodoro.value = _pomodoro.value.copy(remainingSeconds = next)
-                if (next == 0) {
+            while (_pomodoro.value.isRunning) {
+                val remSec = ((endAtMs - SystemClock.elapsedRealtime() + 999L) / 1000L).toInt().coerceAtLeast(0)
+                if (remSec != _pomodoro.value.remainingSeconds) {
+                    _pomodoro.value = _pomodoro.value.copy(remainingSeconds = remSec)
+                }
+                if (remSec <= 0) {
                     val finished = _pomodoro.value
                     _pomodoro.value = finished.copy(
                         isRunning = false,
@@ -358,7 +415,9 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                     )
                     repo.recordStudySession(finished.courseName, finished.targetMinutes)
                     _statusBanner.value = "Sessione di ${finished.targetMinutes} min registrata per ${finished.courseName}!"
+                    break
                 }
+                delay(250L)
             }
         }
     }

@@ -53,8 +53,10 @@ class NextExamGlanceWidget : GlanceAppWidget() {
                 pinnedLine = profile.pinnedCourses.take(3).joinToString(" • ")
                 val upcoming = calendar?.entries
                     ?.filter { e ->
-                        e.id in profile.savedExamIds ||
-                            (e.repoCourse in profile.pinnedCourses && (e.channel.contains(profile.channel, true) || e.channel.contains("A-Z", true)))
+                        ContentHelpers.isRealExamEntry(e) && (
+                            e.id in profile.savedExamIds ||
+                                (e.repoCourse in profile.pinnedCourses && ContentHelpers.matchesChannel(e.channel, profile.channel))
+                            )
                     }
                     ?.flatMap { e ->
                         e.dates.mapNotNull { d ->

@@ -35,15 +35,19 @@ import it.unina.informatica.app.data.model.StudySessionBackup
 import it.unina.informatica.app.data.model.UserBackupSnapshot
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
 import it.unina.informatica.app.data.remote.UninaApiClient
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 data class SyncDiffResult(
     val synced: Boolean,
@@ -64,6 +68,8 @@ class UninaRepository(
     private val offlineDir: File by lazy {
         File(context.filesDir, "offline_docs").apply { mkdirs() }
     }
+    private val indexingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeIndexingPaths = ConcurrentHashMap.newKeySet<String>()
 
     init {
         runCatching { PDFBoxResourceLoader.init(context.applicationContext) }
@@ -196,26 +202,29 @@ class UninaRepository(
     suspend fun searchCatalog(query: String): List<CatalogFile> = withContext(Dispatchers.IO) {
         val fts = ContentHelpers.buildFtsQuery(query)
         if (fts.isBlank()) return@withContext emptyList()
-        db.catalogDao().searchFilesFts(fts).map { it.toDomain() }
+        runCatching { db.catalogDao().searchFilesFts(fts).map { it.toDomain() } }
+            .getOrDefault(emptyList())
     }
 
     suspend fun searchOfflineFullText(query: String): List<FullTextMatch> = withContext(Dispatchers.IO) {
         val fts = ContentHelpers.buildFtsQuery(query)
         if (fts.isBlank()) return@withContext emptyList()
-        db.offlineDao().searchFullText(fts).map { page ->
-            FullTextMatch(
-                urlPath = page.urlPath,
-                fileName = page.fileName,
-                course = page.course,
-                pageNumber = page.pageNumber,
-                snippet = ContentHelpers.extractSnippet(page.bodyText, query),
-            )
-        }
+        runCatching {
+            db.offlineDao().searchFullText(fts).map { page ->
+                FullTextMatch(
+                    urlPath = page.urlPath,
+                    fileName = page.fileName,
+                    course = page.course,
+                    pageNumber = page.pageNumber,
+                    snippet = ContentHelpers.extractSnippet(page.bodyText, query),
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     /**
      * Scarica un singolo file (LFS-safe, cache persistente per hash del percorso) e avvia
-     * automaticamente l'indicizzazione full-text locale se PDF o Markdown/testo.
+     * in background (non bloccante) l'indicizzazione full-text locale se PDF o Markdown/testo.
      */
     suspend fun ensureFileOffline(
         file: CatalogFile,
@@ -226,7 +235,7 @@ class UninaRepository(
             val f = File(existing.localPath)
             if (f.exists() && f.length() > 0L) {
                 if (!existing.fullTextIndexed) {
-                    indexOfflineDocumentText(file, f)
+                    launchBackgroundIndexing(file, f)
                 }
                 return@withContext f
             }
@@ -244,8 +253,19 @@ class UninaRepository(
             fullTextIndexed = false,
         )
         db.offlineDao().upsertOfflineFile(entity)
-        indexOfflineDocumentText(file, localFile)
+        launchBackgroundIndexing(file, localFile)
         localFile
+    }
+
+    private fun launchBackgroundIndexing(file: CatalogFile, localFile: File) {
+        if (!activeIndexingPaths.add(file.urlPath)) return
+        indexingScope.launch {
+            try {
+                indexOfflineDocumentText(file, localFile)
+            } finally {
+                activeIndexingPaths.remove(file.urlPath)
+            }
+        }
     }
 
     private suspend fun indexOfflineDocumentText(file: CatalogFile, localFile: File) {

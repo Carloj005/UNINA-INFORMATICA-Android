@@ -134,23 +134,31 @@ object CareerCalculator {
     ): List<CoursePrerequisiteNode> {
         val normalizedPassed = passedCourseNames.map { normalizeName(it) }.toSet()
         val knownCoursesByNorm = courses.associateBy { normalizeName(it.name) }
+        val yearOrder = mapOf(
+            "Primo Anno" to 1,
+            "Secondo Anno" to 2,
+            "Terzo Anno" to 3,
+            "Esami a Scelta" to 4,
+        )
 
-        return courses.map { course ->
-            val parsedPrereqs = resolvePrerequisites(course.propedeuticita, knownCoursesByNorm, course.name)
-            val missing = parsedPrereqs.filter { normalizeName(it) !in normalizedPassed }
-            val state = when {
-                normalizeName(course.name) in normalizedPassed -> CourseUnlockState.PASSED
-                missing.isEmpty() -> CourseUnlockState.UNLOCKED
-                else -> CourseUnlockState.LOCKED
+        return courses
+            .sortedWith(compareBy<CourseDto> { yearOrder[it.yearGroup] ?: 9 }.thenBy { it.semester }.thenBy { it.name })
+            .map { course ->
+                val parsedPrereqs = resolvePrerequisites(course.propedeuticita, knownCoursesByNorm, course.name)
+                val missing = parsedPrereqs.filter { normalizeName(it) !in normalizedPassed }
+                val state = when {
+                    normalizeName(course.name) in normalizedPassed -> CourseUnlockState.PASSED
+                    missing.isEmpty() -> CourseUnlockState.UNLOCKED
+                    else -> CourseUnlockState.LOCKED
+                }
+                CoursePrerequisiteNode(
+                    course = course,
+                    cfu = parseCfu(course.cfu),
+                    prerequisites = parsedPrereqs,
+                    missingPrerequisites = missing,
+                    unlockState = state,
+                )
             }
-            CoursePrerequisiteNode(
-                course = course,
-                cfu = parseCfu(course.cfu),
-                prerequisites = parsedPrereqs,
-                missingPrerequisites = missing,
-                unlockState = state,
-            )
-        }
     }
 
     private fun resolvePrerequisites(
@@ -166,17 +174,18 @@ object CareerCalculator {
         val found = linkedSetOf<String>()
         val normSelf = normalizeName(selfName)
         val normRaw = normalizeName(cleaned)
+        val parts = cleaned.split(',', ';', '/').map { normalizeName(it) }.filter { it.isNotBlank() }
 
-        // Match exact course names or known aliases inside propedeuticita string
         for ((normName, dto) in knownByNorm) {
             if (normName == normSelf || normName.length < 4) continue
-            if (normRaw.contains(normName)) {
-                found += dto.name
-            } else if (normName == "analisi matematica 1" && (normRaw.contains("analisi 1") || normRaw.contains("analisi matematica i"))) {
-                found += dto.name
-            } else if (normName == "programmazione 1" && (normRaw.contains("programmazione 1") || normRaw.contains("programmazione i"))) {
-                found += dto.name
-            } else if (normName == "fisica generale 1" && normRaw.contains("fisica")) {
+            val directMatch = normRaw.contains(normName) || parts.any { it == normName }
+            val aliasMatch = when (normName) {
+                "analisi matematica 1" -> normRaw.contains("analisi 1") || normRaw.contains("analisi matematica i")
+                "programmazione 1" -> normRaw.contains("programmazione 1") || normRaw.contains("programmazione i")
+                "fisica generale 1", "fisica 1" -> normRaw.contains("fisica")
+                else -> false
+            }
+            if (directMatch || aliasMatch) {
                 found += dto.name
             }
         }

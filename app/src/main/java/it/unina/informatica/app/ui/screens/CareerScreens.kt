@@ -1,18 +1,23 @@
 package it.unina.informatica.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -51,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.unina.informatica.app.data.local.ExamRecordEntity
 import it.unina.informatica.app.data.model.CourseDto
@@ -61,11 +67,14 @@ import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.data.repository.CourseUnlockState
 import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
-import it.unina.informatica.app.ui.theme.StatusOnlineGreen
+import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.pluralIt
+import it.unina.informatica.app.ui.components.statusColorFor
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CareerScreen(
     courses: List<CourseDto>,
@@ -80,6 +89,7 @@ fun CareerScreen(
     var timeline by remember { mutableStateOf(GraduationTimeline.WITHIN_3_YEARS) }
     var commissionPts by remember { mutableIntStateOf(4) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingRecord by remember { mutableStateOf<ExamRecordEntity?>(null) }
 
     // Stato simulatore What-If
     var whatIfCfu by remember { mutableIntStateOf(9) }
@@ -101,7 +111,10 @@ fun CareerScreen(
         )
     }
 
+    val onlineGreen = statusColorFor("online")
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("Carriera & Laurea UNINA") },
@@ -112,7 +125,12 @@ fun CareerScreen(
         },
         floatingActionButton = {
             if (tabIdx == 0) {
-                FloatingActionButton(onClick = { showAddDialog = true }) {
+                FloatingActionButton(
+                    onClick = {
+                        editingRecord = null
+                        showAddDialog = true
+                    },
+                ) {
                     Icon(Icons.Rounded.Add, "Registra esame")
                 }
             }
@@ -131,7 +149,7 @@ fun CareerScreen(
                         selected = tabIdx == idx,
                         onClick = { tabIdx = idx },
                         shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                        label = { Text(label) },
+                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                 }
             }
@@ -139,11 +157,14 @@ fun CareerScreen(
             if (tabIdx == 0) {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp),
                 ) {
                     // Dashboard media & CFU
                     item {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -177,7 +198,8 @@ fun CareerScreen(
                                 val cfuRatio = summary.totalPassedCfu.toFloat() / rules.totalCfuRequired.coerceAtLeast(1)
                                 LinearProgressIndicator(progress = { cfuRatio.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                                 Text(
-                                    "CFU acquisiti: ${summary.totalPassedCfu} / ${rules.totalCfuRequired} (Scelta libera: ${summary.electivePassedCfu}/${rules.electiveCfuRequired} CFU • ${summary.laudeCount} lodi)",
+                                    "CFU acquisiti: ${summary.totalPassedCfu} / ${rules.totalCfuRequired} " +
+                                        "(Scelta libera: ${summary.electivePassedCfu}/${rules.electiveCfuRequired} CFU • ${pluralIt(summary.laudeCount, "lode", "lodi")})",
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                             }
@@ -186,10 +208,14 @@ fun CareerScreen(
 
                     // Parametri formula ufficiale Federico II
                     item {
-                        Card {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
+                        ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Parametri Regolamento Federico II (Sez. 11)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     FilterChip(
                                         selected = timeline == GraduationTimeline.WITHIN_3_YEARS,
                                         onClick = { timeline = GraduationTimeline.WITHIN_3_YEARS },
@@ -211,7 +237,7 @@ fun CareerScreen(
                                 Text("Punti Commissione stimati: $commissionPts (range $minComm–$maxComm)", style = MaterialTheme.typography.bodySmall)
                                 Slider(
                                     value = commissionPts.coerceIn(minComm, maxComm).toFloat(),
-                                    onValueChange = { commissionPts = it.toInt() },
+                                    onValueChange = { commissionPts = it.roundToInt().coerceIn(minComm, maxComm) },
                                     valueRange = minComm.toFloat()..maxComm.toFloat(),
                                     steps = (maxComm - minComm - 1).coerceAtLeast(0),
                                 )
@@ -221,10 +247,14 @@ fun CareerScreen(
 
                     // Simulatore What-If
                     item {
-                        Card {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
+                        ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Simulatore \"What-If\" Prossimo Esame", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     listOf(6, 9, 12).forEach { c ->
                                         FilterChip(
                                             selected = whatIfCfu == c,
@@ -233,20 +263,26 @@ fun CareerScreen(
                                         )
                                     }
                                 }
-                                Text("Voto ipotetico: ${if (whatIfGrade == 31) "30L" else whatIfGrade}", style = MaterialTheme.typography.bodySmall)
+                                Text("Voto ipotetico: ${if (whatIfGrade == 31) "30L" else "$whatIfGrade / 30"}", style = MaterialTheme.typography.bodySmall)
                                 Slider(
                                     value = whatIfGrade.toFloat(),
-                                    onValueChange = { whatIfGrade = it.toInt() },
+                                    onValueChange = { whatIfGrade = it.roundToInt().coerceIn(18, 31) },
                                     valueRange = 18f..31f,
                                     steps = 12,
                                 )
-                                val deltaAvg = whatIfPair.second.weightedAverage30 - whatIfPair.first.weightedAverage30
-                                val deltaScore = whatIfPair.second.projectedRawScore - whatIfPair.first.projectedRawScore
-                                Text(
+                                val simText = if (summary.passedExamsCount == 0) {
+                                    "Con questo 1° esame: media ${String.format(Locale.ITALIAN, "%.2f", whatIfPair.second.weightedAverage30)} • " +
+                                        "proiezione ${whatIfPair.second.projectedFinalScore}/110"
+                                } else {
+                                    val deltaAvg = whatIfPair.second.weightedAverage30 - whatIfPair.first.weightedAverage30
+                                    val deltaScore = whatIfPair.second.projectedRawScore - whatIfPair.first.projectedRawScore
                                     "Nuova media: ${String.format(Locale.ITALIAN, "%.2f", whatIfPair.second.weightedAverage30)} " +
                                         "(${if (deltaAvg >= 0) "+" else ""}${String.format(Locale.ITALIAN, "%.2f", deltaAvg)}) • " +
                                         "Voto laurea: ${whatIfPair.second.projectedFinalScore}/110 " +
-                                        "(${if (deltaScore >= 0) "+" else ""}${String.format(Locale.ITALIAN, "%.2f", deltaScore)} pt)",
+                                        "(${if (deltaScore >= 0) "+" else ""}${String.format(Locale.ITALIAN, "%.2f", deltaScore)} pt)"
+                                }
+                                Text(
+                                    simText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -265,16 +301,28 @@ fun CareerScreen(
                         }
                     } else {
                         items(examRecords, key = { it.courseName }) { rec ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        editingRecord = rec
+                                        showAddDialog = true
+                                    },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = cardBorderStroke(),
+                            ) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(rec.courseName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            "${rec.cfu} CFU" + (if (rec.isElective) " • A scelta" else "") + (if (rec.dateIso.isNotBlank()) " • ${rec.dateIso}" else ""),
+                                            "${rec.cfu} CFU" + (if (rec.isElective) " • A scelta" else "") +
+                                                (if (rec.dateIso.isNotBlank()) " • ${rec.dateIso}" else "") + " • Tocca per modificare",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -307,21 +355,27 @@ fun CareerScreen(
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            InfoBadge("Superati: $passedCnt", StatusOnlineGreen.copy(alpha = 0.16f), StatusOnlineGreen)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            InfoBadge("Superati: $passedCnt", onlineGreen.copy(alpha = 0.16f), onlineGreen)
                             InfoBadge("Sbloccati: $unlockedCnt", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                             InfoBadge("Bloccati: $lockedCnt", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
                     items(nodes, key = { it.course.name }) { node ->
                         val (icon, tint, statusLabel) = when (node.unlockState) {
-                            CourseUnlockState.PASSED -> Triple(Icons.Rounded.CheckCircle, StatusOnlineGreen, "Superato")
+                            CourseUnlockState.PASSED -> Triple(Icons.Rounded.CheckCircle, onlineGreen, "Superato")
                             CourseUnlockState.UNLOCKED -> Triple(Icons.Rounded.LockOpen, MaterialTheme.colorScheme.primary, "Sbloccato")
                             CourseUnlockState.LOCKED -> Triple(Icons.Rounded.Lock, MaterialTheme.colorScheme.error, "Bloccato")
                         }
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
+                        ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -343,7 +397,7 @@ fun CareerScreen(
                                         Text(
                                             "Propedeuticità soddisfatte: ${node.prerequisites.joinToString(", ")}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = StatusOnlineGreen,
+                                            color = onlineGreen,
                                         )
                                     }
                                 }
@@ -357,71 +411,114 @@ fun CareerScreen(
     }
 
     if (showAddDialog) {
+        val editing = editingRecord
         AddExamGradeDialog(
             courses = courses,
             alreadyPassed = examRecords.map { it.courseName }.toSet(),
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, cfu, grade, isElective ->
-                onSaveExam(name, cfu, grade, LocalDate.now().toString(), isElective)
+            initialRecord = editing,
+            onDismiss = {
                 showAddDialog = false
+                editingRecord = null
+            },
+            onConfirm = { name, cfu, grade, isElective ->
+                onSaveExam(name, cfu, grade, editing?.dateIso?.ifBlank { LocalDate.now().toString() } ?: LocalDate.now().toString(), isElective)
+                showAddDialog = false
+                editingRecord = null
             },
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddExamGradeDialog(
     courses: List<CourseDto>,
     alreadyPassed: Set<String>,
+    initialRecord: ExamRecordEntity?,
     onDismiss: () -> Unit,
     onConfirm: (name: String, cfu: Int, grade: Int, isElective: Boolean) -> Unit,
 ) {
     val available = remember(courses, alreadyPassed) {
         courses.filter { it.name !in alreadyPassed }
     }
-    var selectedCourse by remember { mutableStateOf(available.firstOrNull()) }
-    var customName by remember { mutableStateOf(selectedCourse?.name ?: "") }
-    var cfu by remember { mutableIntStateOf(selectedCourse?.let { CareerCalculator.parseCfu(it.cfu) } ?: 6) }
-    var grade by remember { mutableIntStateOf(27) }
-    var isElective by remember { mutableStateOf(selectedCourse?.yearGroup == "Esami a Scelta") }
+    var customName by remember(initialRecord) { mutableStateOf(initialRecord?.courseName ?: available.firstOrNull()?.name.orEmpty()) }
+    var cfu by remember(initialRecord) {
+        mutableIntStateOf(initialRecord?.cfu ?: available.firstOrNull()?.let { CareerCalculator.parseCfu(it.cfu) } ?: 6)
+    }
+    var grade by remember(initialRecord) { mutableIntStateOf(initialRecord?.grade ?: 27) }
+    var isElective by remember(initialRecord) {
+        mutableStateOf(initialRecord?.isElective ?: (available.firstOrNull()?.yearGroup == "Esami a Scelta"))
+    }
+
+    val filteredSuggestions = remember(available, customName) {
+        val q = customName.trim().lowercase()
+        val matching = if (q.isBlank()) available else available.filter {
+            it.name.lowercase().contains(q) || it.aliases.lowercase().contains(q)
+        }
+        (if (matching.isNotEmpty()) matching else available).take(8)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Registra esame superato") },
+        title = { Text(if (initialRecord != null) "Modifica voto esame" else "Registra esame superato") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(
                     value = customName,
                     onValueChange = { customName = it },
                     label = { Text("Insegnamento") },
                     singleLine = true,
+                    enabled = initialRecord == null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (available.isNotEmpty()) {
+                if (initialRecord == null && filteredSuggestions.isNotEmpty()) {
                     Text("Suggeriti dal CdL:", style = MaterialTheme.typography.labelSmall)
-                    LazyColumn(modifier = Modifier.height(110.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(available.take(15), key = { it.name }) { c ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 148.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        filteredSuggestions.forEach { c ->
                             OutlinedButton(
                                 onClick = {
-                                    selectedCourse = c
                                     customName = c.name
                                     cfu = CareerCalculator.parseCfu(c.cfu)
                                     isElective = c.yearGroup == "Esami a Scelta"
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("${c.name} (${c.cfu} CFU)", maxLines = 1)
+                                Text("${c.name} (${c.cfu} CFU)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Crediti (CFU):", style = MaterialTheme.typography.labelSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     listOf(3, 6, 9, 12).forEach { v ->
-                        FilterChip(selected = cfu == v, onClick = { cfu = v }, label = { Text("$v CFU") })
+                        FilterChip(
+                            selected = cfu == v,
+                            onClick = { cfu = v },
+                            label = { Text("$v CFU", maxLines = 1) },
+                        )
                     }
                 }
                 Text("Voto: ${if (grade == 31) "30 e Lode" else "$grade / 30"}", fontWeight = FontWeight.SemiBold)
-                Slider(value = grade.toFloat(), onValueChange = { grade = it.toInt() }, valueRange = 18f..31f, steps = 12)
+                Slider(
+                    value = grade.toFloat(),
+                    onValueChange = { grade = it.roundToInt().coerceIn(18, 31) },
+                    valueRange = 18f..31f,
+                    steps = 12,
+                )
                 FilterChip(
                     selected = isElective,
                     onClick = { isElective = !isElective },

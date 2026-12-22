@@ -2,6 +2,8 @@ package it.unina.informatica.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.unina.informatica.app.data.local.StudySessionEntity
@@ -59,7 +63,9 @@ import it.unina.informatica.app.data.repository.UninaRepository
 import it.unina.informatica.app.ui.PomodoroState
 import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
-import it.unina.informatica.app.ui.theme.StatusOnlineGreen
+import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.pluralIt
+import it.unina.informatica.app.ui.components.statusColorFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -68,8 +74,10 @@ import java.util.Locale
 @Composable
 fun FlashcardsScreen(
     sourceFile: CatalogFile,
+    availableDecks: List<CatalogFile> = emptyList(),
     repo: UninaRepository,
     masteredMap: Map<String, Boolean>,
+    onSelectDeck: (CatalogFile) -> Unit = {},
     onMarkCard: (cardId: String, courseName: String, mastered: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -78,7 +86,7 @@ fun FlashcardsScreen(
     var errorMsg by remember(sourceFile.urlPath) { mutableStateOf<String?>(null) }
     var currentIndex by remember(sourceFile.urlPath) { mutableIntStateOf(0) }
     var showAnswer by remember(sourceFile.urlPath) { mutableStateOf(false) }
-    var onlyToReview by remember { mutableStateOf(false) }
+    var onlyToReview by remember(sourceFile.urlPath) { mutableStateOf(false) }
 
     LaunchedEffect(sourceFile.urlPath) {
         loading = true
@@ -103,11 +111,19 @@ fun FlashcardsScreen(
     val safeIdx = currentIndex.coerceIn(0, (activeDeck.size - 1).coerceAtLeast(0))
     val currentCard = activeDeck.getOrNull(safeIdx)
     val masteredCount = cards.count { masteredMap[it.id] == true }
+    val onlineGreen = statusColorFor("online")
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Quiz Orale • ${sourceFile.course}") },
+                title = {
+                    Text(
+                        "Quiz Orale • ${sourceFile.course}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
                 },
@@ -121,6 +137,18 @@ fun FlashcardsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (availableDecks.size > 1) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(availableDecks, key = { it.urlPath }) { deck ->
+                        FilterChip(
+                            selected = deck.urlPath == sourceFile.urlPath,
+                            onClick = { if (deck.urlPath != sourceFile.urlPath) onSelectDeck(deck) },
+                            label = { Text(deck.course, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            }
+
             when {
                 loading -> {
                     Column(
@@ -130,7 +158,7 @@ fun FlashcardsScreen(
                     ) {
                         CircularProgressIndicator()
                         Spacer(Modifier.height(10.dp))
-                        Text("Generazione flashcard da ${sourceFile.name}...")
+                        Text("Generazione flashcard da ${sourceFile.name}...", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 errorMsg != null -> {
@@ -157,7 +185,7 @@ fun FlashcardsScreen(
                                 currentIndex = 0
                                 showAnswer = false
                             },
-                            label = { Text("Solo da ripassare (${cards.size - masteredCount})") },
+                            label = { Text("Da ripassare (${cards.size - masteredCount})") },
                         )
                     }
                     LinearProgressIndicator(
@@ -177,6 +205,7 @@ fun FlashcardsScreen(
                                 .weight(1f)
                                 .fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -191,7 +220,7 @@ fun FlashcardsScreen(
                                 ) {
                                     InfoBadge("Domanda ${safeIdx + 1} di ${activeDeck.size}")
                                     if (masteredMap[currentCard.id] == true) {
-                                        InfoBadge("La so", StatusOnlineGreen.copy(alpha = 0.16f), StatusOnlineGreen)
+                                        InfoBadge("La so", onlineGreen.copy(alpha = 0.16f), onlineGreen)
                                     }
                                 }
                                 Text(
@@ -201,7 +230,7 @@ fun FlashcardsScreen(
                                 )
                                 if (showAnswer) {
                                     Card(
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(
@@ -232,7 +261,7 @@ fun FlashcardsScreen(
                                 onClick = {
                                     onMarkCard(currentCard.id, sourceFile.course, false)
                                     showAnswer = false
-                                    currentIndex = (safeIdx + 1) % activeDeck.size
+                                    currentIndex = (safeIdx + 1) % activeDeck.size.coerceAtLeast(1)
                                 },
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -256,11 +285,12 @@ fun FlashcardsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PomodoroScreen(
     state: PomodoroState,
     courses: List<CourseDto>,
+    pinnedCourses: Set<String> = emptySet(),
     sessions: List<StudySessionEntity>,
     onSelectCourse: (String) -> Unit,
     onSetDuration: (Int) -> Unit,
@@ -276,12 +306,16 @@ fun PomodoroScreen(
         sessions.groupBy { it.courseName }.mapValues { (_, list) -> list.sumOf { it.durationMinutes } }
             .entries.sortedByDescending { it.value }
     }
+    val orderedCourses = remember(courses, pinnedCourses) {
+        courses.sortedWith(compareByDescending<CourseDto> { it.name in pinnedCourses }.thenBy { it.name })
+    }
 
     val mins = state.remainingSeconds / 60
     val secs = state.remainingSeconds % 60
     val progress = 1f - (state.remainingSeconds.toFloat() / (state.targetMinutes * 60).coerceAtLeast(1))
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("Timer Studio Pomodoro") },
@@ -306,11 +340,17 @@ fun PomodoroScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(state.courseName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            state.courseName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text(
                             String.format(Locale.ITALIAN, "%02d:%02d", mins, secs),
                             fontSize = 54.sp,
@@ -329,12 +369,15 @@ fun PomodoroScreen(
                                 Text("Reset")
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             listOf(25, 45, 50, 60).forEach { m ->
                                 FilterChip(
                                     selected = state.targetMinutes == m,
                                     onClick = { onSetDuration(m) },
-                                    label = { Text("$m min") },
+                                    label = { Text("$m min", maxLines = 1) },
                                 )
                             }
                         }
@@ -342,16 +385,23 @@ fun PomodoroScreen(
                 }
             }
 
-            if (courses.isNotEmpty()) {
+            if (orderedCourses.isNotEmpty()) {
                 item {
                     Text("Collega la sessione a un corso:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        courses.take(4).forEach { c ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item(key = "__general__") {
+                            FilterChip(
+                                selected = state.courseName == "Studio generale",
+                                onClick = { onSelectCourse("Studio generale") },
+                                label = { Text("Studio generale", maxLines = 1) },
+                            )
+                        }
+                        items(orderedCourses, key = { it.name }) { c ->
                             FilterChip(
                                 selected = state.courseName == c.name,
                                 onClick = { onSelectCourse(c.name) },
-                                label = { Text(c.name.take(18)) },
+                                label = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
                         }
                     }
@@ -359,11 +409,15 @@ fun PomodoroScreen(
             }
 
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Statistiche settimana", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "Totale ultimi 7 giorni: ${weeklyMinutes / 60}h ${weeklyMinutes % 60}m (${sessions.size} sessioni totali)",
+                            "Totale ultimi 7 giorni: ${weeklyMinutes / 60}h ${weeklyMinutes % 60}m (${pluralIt(sessions.size, "sessione totale", "sessioni totali")})",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -380,9 +434,15 @@ fun PomodoroScreen(
                 }
             } else {
                 items(byCourse, key = { it.key }) { (course, totalMin) ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorderStroke(),
+                    ) {
                         Row(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

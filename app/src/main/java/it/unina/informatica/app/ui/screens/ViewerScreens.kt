@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -84,9 +86,14 @@ import it.unina.informatica.app.data.model.ZipEntryPreview
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.UninaRepository
 import it.unina.informatica.app.ui.components.SystemIntents
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -261,8 +268,11 @@ private fun NativePdfViewer(
     var pageCount by remember(pdfFile.absolutePath) { mutableIntStateOf(0) }
     var currentPage by remember(pdfFile.absolutePath) { mutableIntStateOf((initialPage ?: 0).coerceAtLeast(0)) }
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var renderError by remember(pdfFile.absolutePath) { mutableStateOf<String?>(null) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val pdfMutex = remember(pdfFile.absolutePath) { Mutex() }
+    val context = LocalContext.current
 
     DisposableEffect(pdfFile.absolutePath) {
         val opened = runCatching {
@@ -272,12 +282,23 @@ private fun NativePdfViewer(
             renderer = r
             pageCount = r.pageCount
             currentPage = currentPage.coerceIn(0, (r.pageCount - 1).coerceAtLeast(0))
+            renderError = null
+        }
+        opened.onFailure { err ->
+            renderError = err.message ?: "File PDF non leggibile o danneggiato"
         }
         onDispose {
-            runCatching { renderer?.close() }
-            runCatching { pfd?.close() }
+            val r = renderer
+            val d = pfd
             renderer = null
             pfd = null
+            // Chiude in sicurezza senza conflitto con eventuali render attivi
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                pdfMutex.withLock {
+                    runCatching { r?.close() }
+                    runCatching { d?.close() }
+                }
+            }
         }
     }
 
@@ -285,21 +306,28 @@ private fun NativePdfViewer(
         val r = renderer ?: return@LaunchedEffect
         if (r.pageCount <= 0) return@LaunchedEffect
         val safePage = currentPage.coerceIn(0, r.pageCount - 1)
-        val bmp = withContext(Dispatchers.IO) {
-            r.openPage(safePage).use { page ->
-                val targetWidth = 1440
-                val ratio = targetWidth.toFloat() / page.width.coerceAtLeast(1)
-                val targetHeight = (page.height * ratio).toInt().coerceIn(400, 3200)
-                val b = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
-                b.eraseColor(android.graphics.Color.WHITE)
-                page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                b
+        val rendered = withContext(Dispatchers.IO) {
+            pdfMutex.withLock {
+                if (renderer !== r) return@withLock null
+                runCatching {
+                    r.openPage(safePage).use { page ->
+                        val targetWidth = 1440
+                        val ratio = targetWidth.toFloat() / page.width.coerceAtLeast(1)
+                        val targetHeight = (page.height * ratio).toInt().coerceIn(400, 3200)
+                        val b = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                        b.eraseColor(android.graphics.Color.WHITE)
+                        page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        b
+                    }
+                }.getOrNull()
             }
         }
-        pageBitmap = bmp
-        scale = 1f
-        offset = Offset.Zero
-        onPageChanged(safePage, r.pageCount)
+        if (rendered != null) {
+            pageBitmap = rendered
+            scale = 1f
+            offset = Offset.Zero
+            onPageChanged(safePage, r.pageCount)
+        }
     }
 
     // Inversione morbida ad alto contrasto per studiare slide bianche di sera
@@ -318,8 +346,17 @@ private fun NativePdfViewer(
     }
 
     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-        scale = (scale * zoomChange).coerceIn(1f, 4f)
-        offset = if (scale > 1.05f) offset + panChange else Offset.Zero
+        val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
+        scale = nextScale
+        offset = if (nextScale > 1.05f) {
+            val maxPan = (nextScale - 1f) * 520f
+            Offset(
+                (offset.x + panChange.x).coerceIn(-maxPan, maxPan),
+                (offset.y + panChange.y).coerceIn(-maxPan, maxPan),
+            )
+        } else {
+            Offset.Zero
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -349,28 +386,57 @@ private fun NativePdfViewer(
                 .weight(1f)
                 .fillMaxWidth()
                 .background(if (darkInvert) Color(0xFF12151C) else MaterialTheme.colorScheme.surfaceVariant)
-                .transformable(transformState),
+                .transformable(transformState)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (scale > 1.2f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.2f
+                            }
+                        }
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
             val bmp = pageBitmap
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Pagina ${currentPage + 1}",
-                    contentScale = ContentScale.Fit,
-                    colorFilter = smartDarkFilter,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(8.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
-                        },
-                )
-            } else {
-                CircularProgressIndicator()
+            when {
+                renderError != null -> {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Impossibile renderizzare il PDF", style = MaterialTheme.typography.titleMedium)
+                        Text(renderError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        AssistChip(
+                            onClick = { SystemIntents.openCustomTab(context, file.rawDownloadUrl) },
+                            label = { Text("Apri nel browser") },
+                        )
+                    }
+                }
+                bmp != null -> {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Pagina ${currentPage + 1}",
+                        contentScale = ContentScale.Fit,
+                        colorFilter = smartDarkFilter,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x
+                                translationY = offset.y
+                            },
+                    )
+                }
+                else -> {
+                    CircularProgressIndicator()
+                }
             }
         }
 
@@ -384,7 +450,7 @@ private fun NativePdfViewer(
             if (pageCount > 1) {
                 Slider(
                     value = currentPage.toFloat(),
-                    onValueChange = { currentPage = it.toInt().coerceIn(0, pageCount - 1) },
+                    onValueChange = { currentPage = it.roundToInt().coerceIn(0, pageCount - 1) },
                     valueRange = 0f..(pageCount - 1).toFloat(),
                     modifier = Modifier.fillMaxWidth(),
                 )

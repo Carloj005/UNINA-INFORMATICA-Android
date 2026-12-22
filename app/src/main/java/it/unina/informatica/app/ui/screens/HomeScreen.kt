@@ -3,6 +3,8 @@ package it.unina.informatica.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,14 +33,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +58,10 @@ import it.unina.informatica.app.ui.components.EmptyStateCard
 import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.SectionHeader
 import it.unina.informatica.app.ui.components.StatusPill
+import it.unina.informatica.app.ui.components.TimeSlotBadge
+import it.unina.informatica.app.ui.components.cardBorderStroke
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     profile: UserProfile,
@@ -95,9 +98,11 @@ fun HomeScreen(
         }
         calendar.entries
             .filter { entry ->
-                entry.id in profile.savedExamIds ||
-                    (entry.repoCourse in profile.pinnedCourses && (entry.channel.contains(profile.channel, true) || entry.channel.contains("A-Z", true))) ||
-                    (profile.pinnedCourses.isEmpty() && entry.yearGroup == yearGroup && (entry.channel.contains(profile.channel, true) || entry.channel.contains("A-Z", true)))
+                ContentHelpers.isRealExamEntry(entry) && (
+                    entry.id in profile.savedExamIds ||
+                        (entry.repoCourse in profile.pinnedCourses && ContentHelpers.matchesChannel(entry.channel, profile.channel)) ||
+                        (profile.pinnedCourses.isEmpty() && entry.yearGroup == yearGroup && ContentHelpers.matchesChannel(entry.channel, profile.channel))
+                    )
             }
             .flatMap { entry ->
                 entry.dates.mapNotNull { d ->
@@ -106,6 +111,7 @@ fun HomeScreen(
                 }
             }
             .sortedBy { it.third }
+            .distinctBy { (entry, d, _) -> "${entry.repoCourse.ifBlank { entry.course }.lowercase()}|${d.iso}" }
             .take(5)
     }
 
@@ -115,23 +121,27 @@ fun HomeScreen(
     }
 
     val hasUpdate = ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
+    val fileCountDisplay = allFiles.size.takeIf { it > 0 }
+        ?: catalog.filesCompact.rows.size.takeIf { it > 0 }
+        ?: catalog.stats.totalFiles
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header Saluto + Stato DIETI + Sync
+        // Header pulito a 2 righe: mai troncato su schermi 360dp
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             "UNINA Informatica",
@@ -139,25 +149,9 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (BuildConfig.IS_BETA) BetaBadge()
                     }
-                    val fileCountDisplay = allFiles.size.takeIf { it > 0 }
-                        ?: catalog.filesCompact.rows.size.takeIf { it > 0 }
-                        ?: catalog.stats.totalFiles
-                    Text(
-                        "${profile.year}° Anno • Canale ${profile.channel} • $fileCountDisplay file",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(
-                        status = dietiStatus.status,
-                        label = "DIETI: ${dietiStatus.label}",
-                        onClick = onOpenStatus,
-                    )
                     IconButton(onClick = onRefresh, enabled = !isSyncing) {
                         if (isSyncing) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -166,6 +160,26 @@ fun HomeScreen(
                         }
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${profile.year}° Anno • ${profile.channel} • $fileCountDisplay file",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    StatusPill(
+                        status = dietiStatus.status,
+                        label = "DIETI: ${dietiStatus.label}",
+                        onClick = onOpenStatus,
+                    )
+                }
             }
         }
 
@@ -173,9 +187,9 @@ fun HomeScreen(
         if (BuildConfig.IS_BETA && !profile.betaBannerDismissed) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = cardBorderStroke(),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -202,7 +216,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Button(onClick = onOpenBetaFeedback) {
                                 Text("Segnala bug / Feedback")
                             }
@@ -219,6 +233,7 @@ fun HomeScreen(
         if (hasUpdate) {
             item {
                 Card(
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -271,17 +286,17 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenCourse(lesson.course) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
                         ) {
                             Row(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                InfoBadge(
-                                    text = "${lesson.startTime}–${lesson.endTime}",
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
+                                TimeSlotBadge(startTime = lesson.startTime, endTime = lesson.endTime)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(lesson.course, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
@@ -308,6 +323,8 @@ fun HomeScreen(
                             modifier = Modifier
                                 .width(230.dp)
                                 .clickable { onOpenFile(file, rp.lastPage) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,20 +375,25 @@ fun HomeScreen(
                             1L -> "Domani"
                             else -> "Tra $days giorni"
                         }
+                        val chanSuffix = if (entry.channel.isNotBlank()) " (${entry.channel})" else ""
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenAgenda() },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
                         ) {
                             Row(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(entry.course, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${date.display} • ${entry.prof} (${entry.channel})",
+                                        "${date.display} • ${entry.prof}$chanSuffix",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -400,9 +422,13 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenCourse(u.course) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorderStroke(),
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
