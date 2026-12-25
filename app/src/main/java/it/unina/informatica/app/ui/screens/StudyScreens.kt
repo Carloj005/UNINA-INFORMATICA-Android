@@ -34,10 +34,12 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,16 +89,18 @@ fun FlashcardsScreen(
     masteredMap: Map<String, Boolean>,
     onSelectDeck: (CatalogFile) -> Unit = {},
     onMarkCard: (cardId: String, courseName: String, mastered: Boolean) -> Unit,
+    onResetDeck: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     var cards by remember(sourceFile.urlPath) { mutableStateOf<List<OralFlashcard>>(emptyList()) }
     var loading by remember(sourceFile.urlPath) { mutableStateOf(true) }
     var errorMsg by remember(sourceFile.urlPath) { mutableStateOf<String?>(null) }
-    var currentIndex by remember(sourceFile.urlPath) { mutableIntStateOf(0) }
-    var showAnswer by remember(sourceFile.urlPath) { mutableStateOf(false) }
-    var onlyToReview by remember(sourceFile.urlPath) { mutableStateOf(false) }
-    var shuffled by remember(sourceFile.urlPath) { mutableStateOf(false) }
-    var shuffleSeed by remember(sourceFile.urlPath) { mutableIntStateOf(0) }
+    var currentIndex by rememberSaveable(sourceFile.urlPath) { mutableIntStateOf(0) }
+    var showAnswer by rememberSaveable(sourceFile.urlPath) { mutableStateOf(false) }
+    var onlyToReview by rememberSaveable(sourceFile.urlPath) { mutableStateOf(false) }
+    var shuffled by rememberSaveable(sourceFile.urlPath) { mutableStateOf(false) }
+    var shuffleSeed by rememberSaveable(sourceFile.urlPath) { mutableIntStateOf(0) }
+    var showResetDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(sourceFile.urlPath) {
         loading = true
@@ -106,9 +111,6 @@ fun FlashcardsScreen(
             ContentHelpers.parseOralMarkdownFlashcards(md, sourceFile.name)
         }.onSuccess { parsed ->
             cards = parsed
-            currentIndex = 0
-            showAnswer = false
-            shuffled = false
         }.onFailure { err ->
             errorMsg = err.message ?: "Errore caricamento domande orali"
         }
@@ -229,7 +231,7 @@ fun FlashcardsScreen(
                         )
                     }
 
-                    if (cards.size > 1) {
+                    if (cards.size > 1 || masteredCount > 0) {
                         Spacer(Modifier.height(12.dp))
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -249,22 +251,24 @@ fun FlashcardsScreen(
                                     )
                                 }
                             }
-                            item(key = "__shuffle__") {
-                                UninaFilterChip(
-                                    label = "Mescola",
-                                    selected = shuffled,
-                                    leadingIcon = Icons.Rounded.Shuffle,
-                                    onClick = {
-                                        if (!shuffled) {
-                                            shuffleSeed++
-                                            shuffled = true
-                                        } else {
-                                            shuffled = false
-                                        }
-                                        currentIndex = 0
-                                        showAnswer = false
-                                    },
-                                )
+                            if (cards.size > 1) {
+                                item(key = "__shuffle__") {
+                                    UninaFilterChip(
+                                        label = "Mescola",
+                                        selected = shuffled,
+                                        leadingIcon = Icons.Rounded.Shuffle,
+                                        onClick = {
+                                            if (!shuffled) {
+                                                shuffleSeed++
+                                                shuffled = true
+                                            } else {
+                                                shuffled = false
+                                            }
+                                            currentIndex = 0
+                                            showAnswer = false
+                                        },
+                                    )
+                                }
                             }
                             if (masteredCount in 1 until cards.size) {
                                 item(key = "__review__") {
@@ -276,6 +280,16 @@ fun FlashcardsScreen(
                                             currentIndex = 0
                                             showAnswer = false
                                         },
+                                    )
+                                }
+                            }
+                            if (masteredCount > 0) {
+                                item(key = "__reset__") {
+                                    UninaFilterChip(
+                                        label = "Ricomincia",
+                                        selected = false,
+                                        leadingIcon = Icons.Rounded.Replay,
+                                        onClick = { showResetDialog = true },
                                     )
                                 }
                             }
@@ -302,7 +316,7 @@ fun FlashcardsScreen(
                             )
                         }
                     } else {
-                        // Grande card colorata del corso (.dom / .dom.q)
+                        // Grande card colorata del corso (.dom / .dom.q) — tap per girare
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -310,6 +324,10 @@ fun FlashcardsScreen(
                                 .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                                 .clip(RoundedCornerShape(32.dp))
                                 .background(tone.fill)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (showAnswer) "Nascondi risposta" else "Mostra la risposta",
+                                ) { showAnswer = !showAnswer }
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 24.dp, vertical = 26.dp),
                             verticalArrangement = if (showAnswer) Arrangement.Top else Arrangement.SpaceBetween,
@@ -365,16 +383,33 @@ fun FlashcardsScreen(
                                     lineHeight = 24.sp,
                                     color = tone.onFill.copy(alpha = 0.95f),
                                 )
-                            } else {
+                                Spacer(Modifier.height(20.dp))
                                 Text(
-                                    text = currentCard.question,
-                                    fontFamily = ArchivoFonts.displayWide,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 29.sp,
-                                    lineHeight = 36.sp,
-                                    color = tone.onFill,
-                                    modifier = Modifier.padding(top = 36.dp),
+                                    text = "Tocca la card per nascondere la risposta",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 13.sp,
+                                    color = tone.onFill.copy(alpha = 0.72f),
                                 )
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(top = 36.dp),
+                                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                                ) {
+                                    Text(
+                                        text = currentCard.question,
+                                        fontFamily = ArchivoFonts.displayWide,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 29.sp,
+                                        lineHeight = 36.sp,
+                                        color = tone.onFill,
+                                    )
+                                    Text(
+                                        text = "Tocca la card per vedere la risposta",
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 13.5.sp,
+                                        color = tone.onFill.copy(alpha = 0.75f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -434,6 +469,48 @@ fun FlashcardsScreen(
                 }
             }
         }
+    }
+
+    if (showResetDialog) {
+        val courseShort = CoursePalette.shortName(sourceFile.course)
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = {
+                Text(
+                    text = "Ricominciare questo mazzo?",
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Verranno azzerate le domande segnate come \"La so\" per $courseShort. Gli altri corsi restano intatti.",
+                    fontFamily = ArchivoFonts.body,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetDialog = false
+                        onResetDeck()
+                        onlyToReview = false
+                        currentIndex = 0
+                        showAnswer = false
+                    },
+                ) {
+                    Text(
+                        text = "Ricomincia",
+                        color = LocalDesignColors.current.err,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
     }
 }
 

@@ -404,6 +404,11 @@ class UninaRepository(
             )
         }
 
+    suspend fun clearFlashcardProgressForCourse(courseName: String) =
+        withContext(Dispatchers.IO) {
+            db.studyDao().clearFlashcardProgressForCourse(courseName)
+        }
+
     suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
         val snapshot = UserBackupSnapshot(
             formatVersion = 1,

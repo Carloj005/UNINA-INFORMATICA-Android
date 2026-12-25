@@ -338,7 +338,11 @@ fun ArchiveScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "${numFmt.format(filteredSearch.size)} documenti trovati",
+                    text = if (filteredSearch.size == 1) {
+                        "1 documento trovato"
+                    } else {
+                        "${numFmt.format(filteredSearch.size)} documenti trovati"
+                    },
                     fontFamily = ArchivoFonts.body,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -415,7 +419,11 @@ fun ArchiveScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "${numFmt.format(filteredCatalog.size)} documenti",
+                        text = if (filteredCatalog.size == 1) {
+                            "1 documento"
+                        } else {
+                            "${numFmt.format(filteredCatalog.size)} documenti"
+                        },
                         fontFamily = ArchivoFonts.body,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,

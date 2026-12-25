@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,15 +140,16 @@ fun CommunityScreen(
     val context = LocalContext.current
     val ext = LocalDesignColors.current
 
-    var selectedPreset by remember(initialPreset) { mutableStateOf(initialPreset) }
-    var title by remember(prefillTitle) { mutableStateOf(prefillTitle) }
-    var description by remember(prefillBody) { mutableStateOf(prefillBody) }
-    var course by remember(prefillCourse) { mutableStateOf(prefillCourse) }
-    var prof by remember(prefillProf) { mutableStateOf(prefillProf) }
-    var category by remember(prefillCategory) { mutableStateOf(prefillCategory.ifBlank { "appunti" }) }
-    var teamsCode by remember { mutableStateOf("") }
-    var contact by remember { mutableStateOf("") }
-    var includeDiagnostics by remember { mutableStateOf(true) }
+    var selectedPresetId by rememberSaveable(initialPreset.id) { mutableStateOf(initialPreset.id) }
+    val selectedPreset = remember(selectedPresetId) { IssuePreset.fromId(selectedPresetId) }
+    var title by rememberSaveable(prefillTitle) { mutableStateOf(prefillTitle) }
+    var description by rememberSaveable(prefillBody) { mutableStateOf(prefillBody) }
+    var course by rememberSaveable(prefillCourse) { mutableStateOf(prefillCourse) }
+    var prof by rememberSaveable(prefillProf) { mutableStateOf(prefillProf) }
+    var category by rememberSaveable(prefillCategory) { mutableStateOf(prefillCategory.ifBlank { "appunti" }) }
+    var teamsCode by rememberSaveable { mutableStateOf("") }
+    var contact by rememberSaveable { mutableStateOf("") }
+    var includeDiagnostics by rememberSaveable { mutableStateOf(true) }
     var attachments by remember { mutableStateOf<List<SelectedAttachment>>(emptyList()) }
     var attachmentWarning by remember { mutableStateOf<String?>(null) }
 
@@ -296,7 +298,7 @@ fun CommunityScreen(
                             label = preset.label,
                             selected = selectedPreset == preset,
                             onClick = {
-                                selectedPreset = preset
+                                selectedPresetId = preset.id
                                 if (submitState.error != null) onResetSubmitState()
                             },
                         )

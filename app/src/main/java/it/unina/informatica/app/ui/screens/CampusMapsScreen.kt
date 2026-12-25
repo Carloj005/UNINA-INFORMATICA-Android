@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,10 +133,10 @@ fun CampusMapsScreen(
         }
     }
 
-    var selectedCampusIdx by remember(initialCampusIndex) { mutableIntStateOf(initialCampusIndex) }
+    var selectedCampusIdx by rememberSaveable(initialCampusIndex) { mutableIntStateOf(initialCampusIndex) }
     var focusedPlace by remember(initialMatch) { mutableStateOf<CampusPlaceDto?>(initialMatch) }
-    var query by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("Tutti") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("Tutti") }
     var fullscreenCampus by remember { mutableStateOf<CampusDto?>(null) }
     var mapRetryNonce by remember(selectedCampusIdx) { mutableIntStateOf(0) }
 

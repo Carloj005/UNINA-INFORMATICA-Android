@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,9 +60,14 @@ fun OnboardingScreen(
 ) {
     val ext = LocalDesignColors.current
     StatusBarLightIconsEffect(lightIcons = true)
-    var selectedYear by remember { mutableIntStateOf(1) }
-    var selectedChannel by remember { mutableStateOf("FG1") }
-    var pinned by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedYear by rememberSaveable { mutableIntStateOf(1) }
+    var selectedChannel by rememberSaveable { mutableStateOf("FG1") }
+    var pinned by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(emptySet()) }
 
     val yearLabel = when (selectedYear) {
         1 -> "Primo Anno"

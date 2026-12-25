@@ -159,11 +159,13 @@ fun CareerScreen(
     onOpenExamPath: (CourseDto) -> Unit,
     onBack: () -> Unit,
 ) {
-    var tabIdx by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
-    LaunchedEffect(initialTab) { tabIdx = initialTab.coerceIn(0, 2) }
+    var tabIdx by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
 
-    var timeline by remember { mutableStateOf(GraduationTimeline.WITHIN_3_YEARS) }
-    var commissionPts by remember { mutableIntStateOf(4) }
+    var timelineName by rememberSaveable { mutableStateOf(GraduationTimeline.WITHIN_3_YEARS.name) }
+    val timeline = remember(timelineName) {
+        GraduationTimeline.entries.firstOrNull { it.name == timelineName } ?: GraduationTimeline.WITHIN_3_YEARS
+    }
+    var commissionPts by rememberSaveable { mutableIntStateOf(4) }
 
     // Stato modale Registra/Modifica voto (sheet)
     var sheetCourse by remember { mutableStateOf<CourseDto?>(null) }
@@ -233,7 +235,7 @@ fun CareerScreen(
                 rules = rules,
                 timeline = timeline,
                 commissionPts = commissionPts,
-                onTimelineChange = { timeline = it },
+                onTimelineChange = { timelineName = it.name },
                 onCommissionChange = { commissionPts = it },
             )
 

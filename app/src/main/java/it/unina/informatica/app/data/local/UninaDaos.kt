@@ -147,6 +147,9 @@ interface StudyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFlashcardProgress(progress: FlashcardProgressEntity)
 
+    @Query("DELETE FROM flashcard_progress WHERE courseName = :courseName")
+    suspend fun clearFlashcardProgressForCourse(courseName: String)
+
     @Query("DELETE FROM flashcard_progress")
     suspend fun clearFlashcardProgress()
 }

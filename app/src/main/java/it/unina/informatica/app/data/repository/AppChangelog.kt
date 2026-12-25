@@ -18,6 +18,33 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10204 to ReleaseChangelog(
+            versionCode = 10204,
+            versionName = "1.2.4-beta",
+            subtitle = "Ricerca nel testo, PDF più veloci, quiz orale migliorato e stato sempre preservato",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Trova nel testo",
+                    detail = "Cerca parole e argomenti dentro appunti Markdown e codice sorgente con evidenziazione e salto rapido tra i risultati.",
+                ),
+                ChangelogHighlight(
+                    title = "PDF più reattivi e puliti",
+                    detail = "Cache in memoria delle pagine vicine con precaricamento della pagina successiva; la tastiera si chiude automaticamente aprendo un file.",
+                ),
+                ChangelogHighlight(
+                    title = "Quiz orale più comodo",
+                    detail = "Tocca direttamente la card per mostrare o nascondere la risposta e usa Ricomincia per azzerare i progressi di un singolo corso.",
+                ),
+                ChangelogHighlight(
+                    title = "Stato preservato su rotazione e cambio tema",
+                    detail = "Resti sulla stessa pagina del PDF, sulla stessa domanda del quiz e nella stessa scheda di Carriera senza perdere filtri o bozze in Community.",
+                ),
+                ChangelogHighlight(
+                    title = "Pulizia automatica e rifiniture",
+                    detail = "Rimozione automatica dei file temporanei scaduti, sotto-opzioni notifiche coerenti e aggiornamento automatico della giornata in Oggi.",
+                ),
+            ),
+        ),
         10203 to ReleaseChangelog(
             versionCode = 10203,
             versionName = "1.2.3-beta",

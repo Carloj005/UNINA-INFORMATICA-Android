@@ -290,9 +290,9 @@ fun CourseDetailScreen(
     }
     StatusBarLightIconsEffect(lightIcons = if (overColoredHeader) !tone.isLightFill else isDark)
     val cfu = CareerCalculator.parseCfu(course.cfu)
-    var selectedCat by remember(course.name) { mutableStateOf("Tutti") }
-    var selectedProf by remember(course.name) { mutableStateOf("Tutti") }
-    var includeOldRegExams by remember(course.name) { mutableStateOf(false) }
+    var selectedCat by rememberSaveable(course.name) { mutableStateOf("Tutti") }
+    var selectedProf by rememberSaveable(course.name) { mutableStateOf("Tutti") }
+    var includeOldRegExams by rememberSaveable(course.name) { mutableStateOf(false) }
     var showGitCloneSheet by remember(course.name) { mutableStateOf(false) }
 
     val categoriesWithCount = remember(files) {

@@ -563,7 +563,7 @@ private fun NativePdfViewer(
     var renderer by remember(pdfFile.absolutePath) { mutableStateOf<PdfRenderer?>(null) }
     var pfd by remember(pdfFile.absolutePath) { mutableStateOf<ParcelFileDescriptor?>(null) }
     var pageCount by remember(pdfFile.absolutePath) { mutableIntStateOf(0) }
-    var currentPage by remember(pdfFile.absolutePath) { mutableIntStateOf((initialPage ?: 0).coerceAtLeast(0)) }
+    var currentPage by rememberSaveable(pdfFile.absolutePath) { mutableIntStateOf((initialPage ?: 0).coerceAtLeast(0)) }
     var draggingPage by remember(pdfFile.absolutePath) { mutableStateOf<Float?>(null) }
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var renderError by remember(pdfFile.absolutePath) { mutableStateOf<String?>(null) }

@@ -552,6 +552,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             masteredMap = flashcardProgress,
                             onSelectDeck = { other -> replaceTopOverlay(OverlayRoute.Flashcards(other)) },
                             onMarkCard = vm::setFlashcardMastered,
+                            onResetDeck = { vm.clearFlashcardProgressForCourse(currentOverlay.file.course) },
                             onBack = ::popOverlay,
                         )
                     }

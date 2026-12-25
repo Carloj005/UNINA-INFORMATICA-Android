@@ -470,6 +470,10 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repo.setFlashcardMastered(cardId, courseName, mastered) }
     }
 
+    fun clearFlashcardProgressForCourse(courseName: String) {
+        viewModelScope.launch { repo.clearFlashcardProgressForCourse(courseName) }
+    }
+
     // Pomodoro Timer
     fun selectPomodoroCourse(courseName: String) {
         _pomodoro.value = _pomodoro.value.copy(courseName = courseName)
