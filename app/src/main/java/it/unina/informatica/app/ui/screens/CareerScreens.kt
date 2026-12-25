@@ -507,7 +507,7 @@ private fun LibrettoTab(
         item {
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "Nei ${rules.totalCfuRequired} CFU rientrano anche inglese (3), tirocinio (5) e prova finale (4).",
+                text = "Nei ${rules.totalCfuRequired} CFU rientrano anche inglese (${rules.englishCfu}), tirocinio (${rules.internshipCfu}) e prova finale (${rules.finalExamCfu}).",
                 fontFamily = ArchivoFonts.body,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,

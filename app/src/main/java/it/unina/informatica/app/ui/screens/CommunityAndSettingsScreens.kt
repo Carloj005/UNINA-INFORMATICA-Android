@@ -1191,7 +1191,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val ext = LocalDesignColors.current
-    var customClientId by remember { mutableStateOf("") }
+    var customClientId by rememberSaveable { mutableStateOf("") }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -1286,6 +1286,7 @@ fun SettingsScreen(
                     title = "Nero pieno",
                     subtitle = "Nel tema scuro, per gli schermi OLED",
                     checked = profile.amoledDark,
+                    enabled = profile.themeMode != ThemeMode.LIGHT,
                     onCheckedChange = onSetAmoledDark,
                     showTopDivider = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 )

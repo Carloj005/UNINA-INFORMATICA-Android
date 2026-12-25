@@ -18,6 +18,29 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10209 to ReleaseChangelog(
+            versionCode = 10209,
+            versionName = "1.2.9-beta",
+            subtitle = "Agenda aggiornabile al volo, mappe e ZIP più stabili e preferenze atomiche",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Aggiorna appelli e orario con un gesto",
+                    detail = "Trascina verso il basso in Agenda, sia sugli Esami sia sull'Orario, per sincronizzare subito eventuali novità DIETI.",
+                ),
+                ChangelogHighlight(
+                    title = "Mappe e aule più solide",
+                    detail = "L'aula selezionata resta attiva anche ruotando lo schermo, le barre di sistema tornano pulite dopo la mappa a schermo intero e edificio/piano sono sempre ben formattati.",
+                ),
+                ChangelogHighlight(
+                    title = "Quiz orale e archivi ZIP migliorati",
+                    detail = "Aggiunto il pulsante Riprova nelle flashcard in caso di rete assente e il file aperto dentro uno ZIP resta visibile anche alla rotazione.",
+                ),
+                ChangelogHighlight(
+                    title = "Configurazione iniziale, collegamenti e preferenze più affidabili",
+                    detail = "Barra di stato adattiva durante lo scorrimento iniziale, apertura corretta di scorciatoie e condivisioni all'avvio, salvataggio atomico delle preferenze e switch Nero pieno coerente col tema.",
+                ),
+            ),
+        ),
         10208 to ReleaseChangelog(
             versionCode = 10208,
             versionName = "1.2.8-beta",

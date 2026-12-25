@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -139,6 +140,8 @@ fun AgendaScreen(
     profile: UserProfile,
     calendar: CalendarPayload,
     schedule: SchedulePayload,
+    isSyncing: Boolean = false,
+    onRefresh: () -> Unit = {},
     initialTab: Int = 0,
     tabRequestNonce: Int = 0,
     onToggleSaveExam: (String) -> Unit,
@@ -509,32 +512,49 @@ fun AgendaScreen(
             }
             Spacer(Modifier.height(8.dp))
 
-            if (filteredByCourse.isEmpty()) {
-                UninaEmptyState(
-                    icon = Icons.Rounded.CalendarMonth,
-                    title = if (hasPastFallback) "Nessun appello futuro trovato" else "Nessun appello trovato",
-                    subtitle = if (hasPastFallback) {
-                        "Esistono appelli già trascorsi per questi filtri."
-                    } else {
-                        "Prova a togliere un filtro o sincronizza dalla schermata Oggi."
-                    },
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    actions = if (hasPastFallback) {
-                        {
-                            UninaPillButton(
-                                text = "Mostra anche appelli passati",
-                                primary = true,
-                                onClick = { includePast = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
-            } else if (chronologicalView) {
-                // Vista Cronologica (Timeline raggruppata per mese)
-                LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
+            PullToRefreshBox(
+                isRefreshing = isSyncing,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (filteredByCourse.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.CalendarMonth,
+                            title = if (hasPastFallback) "Nessun appello futuro trovato" else "Nessun appello trovato",
+                            subtitle = if (hasPastFallback) {
+                                "Esistono appelli già trascorsi per questi filtri."
+                            } else {
+                                "Prova a togliere un filtro o trascina verso il basso per sincronizzare."
+                            },
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            actions = if (hasPastFallback) {
+                                {
+                                    UninaPillButton(
+                                        text = "Mostra anche appelli passati",
+                                        primary = true,
+                                        onClick = { includePast = true },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                } else if (chronologicalView) {
+                    // Vista Cronologica (Timeline raggruppata per mese)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+                    ) {
                     timelineByMonth.forEach { (monthKey, itemsInMonth) ->
                         item(key = "header_$monthKey") {
                             Spacer(Modifier.height(10.dp))
@@ -633,9 +653,12 @@ fun AgendaScreen(
                         }
                     }
                 }
-            } else {
-                // Vista Per Corso
-                LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
+                } else {
+                    // Vista Per Corso
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+                    ) {
                     itemsIndexed(filteredByCourse, key = { idx, (e, _) -> "${e.id}_$idx" }) { idx, (entry, displayDates) ->
                         val isSaved = entry.id in profile.savedExamIds
                         val nextDate = displayDates.firstOrNull { (ContentHelpers.daysUntilIsoDate(it.iso) ?: -1L) >= 0L }
@@ -768,6 +791,7 @@ fun AgendaScreen(
                     }
                 }
             }
+            }
         } else {
             // Orario Lezioni (stile Michela: profilo + "Cambia", 5 card giorno 68dp, timeline colorata)
             Row(
@@ -858,61 +882,79 @@ fun AgendaScreen(
                 )
             }
 
-            if (dayLessons.isEmpty()) {
-                UninaEmptyState(
-                    icon = Icons.Rounded.EventAvailable,
-                    title = "${ContentHelpers.dayOfWeekItalian(selectedDay)} libero",
-                    subtitle = "Nessuna lezione per il ${profile.year}° anno, canale ${profile.channel}.",
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    actions = {
-                        if (weekEntries.isNotEmpty()) {
-                            UninaPillButton(
+            PullToRefreshBox(
+                isRefreshing = isSyncing,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (dayLessons.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.EventAvailable,
+                            title = "${ContentHelpers.dayOfWeekItalian(selectedDay)} libero",
+                            subtitle = "Nessuna lezione per il ${profile.year}° anno, canale ${profile.channel}.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            actions = {
+                                if (weekEntries.isNotEmpty()) {
+                                    UninaPillButton(
+                                        text = "Esporta orario (.ics)",
+                                        icon = Icons.Rounded.CalendarMonth,
+                                        onClick = exportSchedule,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+                    ) {
+                        itemsIndexed(dayLessons, key = { idx, l -> "${l.course}_${l.startTime}_$idx" }) { idx, lesson ->
+                            val endMin = parseClockMinutes(lesson.endTime)
+                            val next = dayLessons.getOrNull(idx + 1)
+                            val gap = if (next != null) parseClockMinutes(next.startTime) - endMin else 0
+                            TimelineLessonRow(
+                                startTime = lesson.startTime,
+                                courseName = lesson.course,
+                                subtitle = "${lesson.professor}, fino alle ${lesson.endTime}",
+                                roomCode = lesson.roomId,
+                                isFinished = false,
+                                showTopRail = idx > 0,
+                                showBottomRail = idx < dayLessons.lastIndex,
+                                onClick = { onOpenCourse(lesson.course) },
+                                onRoomClick = if (lesson.roomId.isNotBlank()) {
+                                    { onOpenRoomOnMap(lesson.roomId) }
+                                } else {
+                                    null
+                                },
+                            )
+                            if (gap >= 45) {
+                                TimelineBreakRow(gapMinutes = gap)
+                            }
+                        }
+                        item {
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "Tocca il badge di un'aula per vederla sulla mappa del campus.",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 13.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            UninaActionPill(
                                 text = "Esporta orario (.ics)",
                                 icon = Icons.Rounded.CalendarMonth,
                                 onClick = exportSchedule,
                             )
                         }
-                    },
-                )
-            } else {
-                LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
-                    itemsIndexed(dayLessons, key = { idx, l -> "${l.course}_${l.startTime}_$idx" }) { idx, lesson ->
-                        val endMin = parseClockMinutes(lesson.endTime)
-                        val next = dayLessons.getOrNull(idx + 1)
-                        val gap = if (next != null) parseClockMinutes(next.startTime) - endMin else 0
-                        TimelineLessonRow(
-                            startTime = lesson.startTime,
-                            courseName = lesson.course,
-                            subtitle = "${lesson.professor}, fino alle ${lesson.endTime}",
-                            roomCode = lesson.roomId,
-                            isFinished = false,
-                            showTopRail = idx > 0,
-                            showBottomRail = idx < dayLessons.lastIndex,
-                            onClick = { onOpenCourse(lesson.course) },
-                            onRoomClick = if (lesson.roomId.isNotBlank()) {
-                                { onOpenRoomOnMap(lesson.roomId) }
-                            } else {
-                                null
-                            },
-                        )
-                        if (gap >= 45) {
-                            TimelineBreakRow(gapMinutes = gap)
-                        }
-                    }
-                    item {
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = "Tocca il badge di un'aula per vederla sulla mappa del campus.",
-                            fontFamily = ArchivoFonts.body,
-                            fontSize = 13.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        UninaActionPill(
-                            text = "Esporta orario (.ics)",
-                            icon = Icons.Rounded.CalendarMonth,
-                            onClick = exportSchedule,
-                        )
                     }
                 }
             }

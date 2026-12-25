@@ -1582,7 +1582,10 @@ private fun InAppZipExplorer(
     val scope = rememberCoroutineScope()
     var entries by remember(zipFile.absolutePath) { mutableStateOf<List<ZipEntryPreview>>(emptyList()) }
     var zipError by remember(zipFile.absolutePath) { mutableStateOf<String?>(null) }
-    var selectedEntry by remember(zipFile.absolutePath) { mutableStateOf<ZipEntryPreview?>(null) }
+    var selectedEntryPath by rememberSaveable(zipFile.absolutePath) { mutableStateOf<String?>(null) }
+    val selectedEntry = remember(entries, selectedEntryPath) {
+        selectedEntryPath?.let { path -> entries.firstOrNull { it.path == path } }
+    }
     var entryText by remember { mutableStateOf("") }
     var entryTruncated by remember { mutableStateOf(false) }
     var entryIsBinary by remember { mutableStateOf(false) }
@@ -1592,7 +1595,7 @@ private fun InAppZipExplorer(
     val isDark = LocalIsDarkTheme.current
 
     BackHandler(enabled = selectedEntry != null) {
-        selectedEntry = null
+        selectedEntryPath = null
     }
 
     LaunchedEffect(zipFile.absolutePath) {
@@ -1698,7 +1701,7 @@ private fun InAppZipExplorer(
                 UninaActionPill(
                     text = "Torna allo ZIP",
                     icon = Icons.AutoMirrored.Rounded.NavigateBefore,
-                    onClick = { selectedEntry = null },
+                    onClick = { selectedEntryPath = null },
                 )
                 Text(
                     text = leafName,
@@ -1820,7 +1823,7 @@ private fun InAppZipExplorer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !item.isDirectory) { selectedEntry = item }
+                            .clickable(enabled = !item.isDirectory) { selectedEntryPath = item.path }
                             .padding(vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),

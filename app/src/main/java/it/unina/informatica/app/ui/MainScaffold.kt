@@ -445,6 +445,8 @@ fun MainAppHost(vm: AppStateViewModel) {
                         profile = profile,
                         calendar = calendar,
                         schedule = schedule,
+                        isSyncing = isSyncing,
+                        onRefresh = { vm.refreshAll(force = true) },
                         initialTab = agendaInitialTab,
                         tabRequestNonce = agendaTabNonce,
                         onToggleSaveExam = vm::toggleSavedExam,

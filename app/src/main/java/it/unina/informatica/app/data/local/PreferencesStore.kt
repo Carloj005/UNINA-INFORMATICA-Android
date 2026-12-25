@@ -2,6 +2,8 @@ package it.unina.informatica.app.data.local
 
 import android.content.Context
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -53,8 +55,25 @@ class PreferencesStore(private val context: Context) {
         if (err is IOException) emit(emptyPreferences()) else throw err
     }
 
-    val profileFlow: Flow<UserProfile> = safeDataFlow.map { prefs ->
-        UserProfile(
+    val profileFlow: Flow<UserProfile> = safeDataFlow.map(::mapToProfile)
+
+    suspend fun getProfile(): UserProfile = profileFlow.first()
+
+    suspend fun updateProfile(transform: (UserProfile) -> UserProfile) {
+        context.dataStore.edit { prefs ->
+            val updated = transform(mapToProfile(prefs))
+            writeProfile(prefs, updated)
+        }
+    }
+
+    suspend fun saveProfile(profile: UserProfile) {
+        context.dataStore.edit { prefs ->
+            writeProfile(prefs, profile)
+        }
+    }
+
+    companion object {
+        internal fun mapToProfile(prefs: Preferences): UserProfile = UserProfile(
             onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
             year = prefs[Keys.YEAR] ?: 1,
             channel = prefs[Keys.CHANNEL] ?: "FG1",
@@ -75,17 +94,8 @@ class PreferencesStore(private val context: Context) {
             betaBannerDismissed = prefs[Keys.BETA_BANNER_DISMISSED] ?: false,
             lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0,
         )
-    }
 
-    suspend fun getProfile(): UserProfile = profileFlow.first()
-
-    suspend fun updateProfile(transform: (UserProfile) -> UserProfile) {
-        val updated = transform(getProfile())
-        saveProfile(updated)
-    }
-
-    suspend fun saveProfile(profile: UserProfile) {
-        context.dataStore.edit { prefs ->
+        internal fun writeProfile(prefs: MutablePreferences, profile: UserProfile) {
             prefs[Keys.ONBOARDING_DONE] = profile.onboardingDone
             prefs[Keys.YEAR] = profile.year
             prefs[Keys.CHANNEL] = profile.channel
