@@ -56,14 +56,46 @@ class MainActivity : ComponentActivity() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
+                val uris = (listOfNotNull(streamUri) + extractClipUris(intent)).distinct()
                 vm.setIncomingShare(
                     SharedIncomingPayload(
                         title = subject,
                         text = text,
                         mimeType = intent.type.orEmpty(),
-                        fileUri = streamUri,
+                        fileUris = uris,
                     )
                 )
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    ?: intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)
+                        ?.joinToString("\n")
+                        .orEmpty()
+                val streamUris: List<Uri> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                }?.filterNotNull().orEmpty()
+                val uris = (streamUris + extractClipUris(intent)).distinct()
+                vm.setIncomingShare(
+                    SharedIncomingPayload(
+                        title = subject,
+                        text = text,
+                        mimeType = intent.type.orEmpty(),
+                        fileUris = uris,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun extractClipUris(intent: Intent): List<Uri> {
+        val clip = intent.clipData ?: return emptyList()
+        return buildList {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { add(it) }
             }
         }
     }

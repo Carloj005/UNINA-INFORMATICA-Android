@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class ContentHelpersTest {
 
@@ -323,5 +324,90 @@ class ContentHelpersTest {
         )
         assertFalse(ContentHelpers.isRealExamEntry(emptyRow))
         assertFalse(ContentHelpers.isRealExamEntry(blankNoteRow))
+    }
+
+    @Test
+    fun parsesClockMinutesForChronologicalSorting() {
+        assertEquals(540, ContentHelpers.parseClockMinutes("9:00"))
+        assertEquals(540, ContentHelpers.parseClockMinutes("09:00"))
+        assertEquals(660, ContentHelpers.parseClockMinutes("11:00"))
+        assertEquals(855, ContentHelpers.parseClockMinutes("14:15"))
+        assertEquals(0, ContentHelpers.parseClockMinutes(""))
+        assertEquals(0, ContentHelpers.parseClockMinutes("invalid"))
+
+        val sorted = listOf("14:00", "11:00", "9:00", "08:30").sortedBy(ContentHelpers::parseClockMinutes)
+        assertEquals(listOf("08:30", "9:00", "11:00", "14:00"), sorted)
+    }
+
+    @Test
+    fun selectsUpcomingExamsRespectingRegolamentoSavedAndYearFallback() {
+        val today = LocalDate.of(2027, 1, 5)
+        val newEntry = ExamCalendarEntryDto(
+            id = "cal-new",
+            yearGroup = "Secondo Anno",
+            regolamento = "Nuovo Regolamento",
+            course = "Algoritmi e Strutture Dati",
+            repoCourse = "Algoritmi e Strutture Dati",
+            prof = "Prof. Nuovo",
+            channel = "FG1 (A-DE)",
+            dates = listOf(ExamDateDto("2027-01-20", "20/01/2027")),
+        )
+        val oldEntrySameCourse = ExamCalendarEntryDto(
+            id = "cal-old",
+            yearGroup = "Secondo Anno",
+            regolamento = "Vecchio Regolamento",
+            course = "Algoritmi e Strutture Dati (VO)",
+            repoCourse = "Algoritmi e Strutture Dati",
+            prof = "Prof. Vecchio",
+            channel = "FG1 (A-DE)",
+            dates = listOf(ExamDateDto("2027-01-12", "12/01/2027")),
+        )
+        val otherChannelEntry = ExamCalendarEntryDto(
+            id = "cal-fg2",
+            yearGroup = "Secondo Anno",
+            regolamento = "Nuovo Regolamento",
+            course = "Sistemi Operativi",
+            repoCourse = "Sistemi Operativi",
+            prof = "Prof. FG2",
+            channel = "FG2 (DF-M)",
+            dates = listOf(ExamDateDto("2027-01-15", "15/01/2027")),
+        )
+        val all = listOf(newEntry, oldEntrySameCourse, otherChannelEntry)
+
+        // 1. Corso fissato: filtra Vecchio Regolamento, tiene Nuovo Regolamento
+        val pinnedOnly = ContentHelpers.selectUpcomingExamsForStudent(
+            entries = all,
+            year = 2,
+            channel = "FG1",
+            pinnedCourses = setOf("Algoritmi e Strutture Dati"),
+            savedExamIds = emptySet(),
+            today = today,
+            includeYearFallbackWhenPinnedEmpty = true,
+        )
+        assertEquals(listOf("cal-new"), pinnedOnly.map { it.first.id })
+
+        // 2. Esame salvato esplicitamente: incluso anche se Vecchio Regolamento
+        val explicitSaved = ContentHelpers.selectUpcomingExamsForStudent(
+            entries = all,
+            year = 2,
+            channel = "FG1",
+            pinnedCourses = emptySet(),
+            savedExamIds = setOf("cal-old"),
+            today = today,
+            includeYearFallbackWhenPinnedEmpty = false,
+        )
+        assertEquals(listOf("cal-old"), explicitSaved.map { it.first.id })
+
+        // 3. Nessun salvato e nessun fissato (caso widget): fallback su yearGroup + channel ATTUALI
+        val widgetFallback = ContentHelpers.selectUpcomingExamsForStudent(
+            entries = all,
+            year = 2,
+            channel = "FG1",
+            pinnedCourses = emptySet(),
+            savedExamIds = emptySet(),
+            today = today,
+            includeYearFallbackWhenPinnedEmpty = false,
+        )
+        assertEquals(listOf("cal-new"), widgetFallback.map { it.first.id })
     }
 }

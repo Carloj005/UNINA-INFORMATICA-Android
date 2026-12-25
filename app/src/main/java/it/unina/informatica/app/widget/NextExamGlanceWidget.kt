@@ -31,6 +31,7 @@ import androidx.glance.unit.ColorProvider
 import it.unina.informatica.app.MainActivity
 import it.unina.informatica.app.UninaApp
 import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.ui.theme.CoursePalette
 import kotlinx.coroutines.flow.first
 
 class NextExamWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -50,29 +51,33 @@ class NextExamGlanceWidget : GlanceAppWidget() {
             val profile = runCatching { repo.prefs.getProfile() }.getOrNull()
             val calendar = runCatching { repo.calendarPayloadFlow.first() }.getOrNull()
             if (profile != null) {
-                pinnedLine = profile.pinnedCourses.take(3).joinToString(" • ")
-                val upcoming = calendar?.entries
-                    ?.filter { e ->
-                        ContentHelpers.isRealExamEntry(e) && (
-                            e.id in profile.savedExamIds ||
-                                (e.repoCourse in profile.pinnedCourses && ContentHelpers.matchesChannel(e.channel, profile.channel))
-                            )
-                    }
-                    ?.flatMap { e ->
-                        e.dates.mapNotNull { d ->
-                            val days = ContentHelpers.daysUntilIsoDate(d.iso) ?: return@mapNotNull null
-                            if (days < 0) null else Triple(e, d, days)
-                        }
-                    }
-                    ?.minByOrNull { it.third }
+                pinnedLine = profile.pinnedCourses
+                    .take(3)
+                    .joinToString(" • ") { CoursePalette.shortName(it) }
+                val upcoming = calendar?.entries?.let { entries ->
+                    ContentHelpers.selectUpcomingExamsForStudent(
+                        entries = entries,
+                        year = profile.year,
+                        channel = profile.channel,
+                        pinnedCourses = profile.pinnedCourses,
+                        savedExamIds = profile.savedExamIds,
+                        includeYearFallbackWhenPinnedEmpty = false,
+                    ).firstOrNull()
+                }
 
                 if (upcoming != null) {
                     nextTitle = upcoming.first.course
-                    nextSubtitle = "${upcoming.second.display} • ${upcoming.first.prof}"
+                    nextSubtitle = listOfNotNull(
+                        upcoming.second.display.takeIf { it.isNotBlank() },
+                        upcoming.first.prof.takeIf { it.isNotBlank() },
+                    ).joinToString(" • ")
                     countdownBadge = when (upcoming.third) {
                         0L -> "OGGI"
                         1L -> "DOMANI"
                         else -> "-${upcoming.third}g"
+                    }
+                    if (pinnedLine.isBlank()) {
+                        pinnedLine = "${profile.year}° Anno ${profile.channel} • Tocca per aprire"
                     }
                 }
             }

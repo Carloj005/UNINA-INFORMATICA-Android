@@ -131,7 +131,7 @@ fun CommunityScreen(
     prefillCourse: String = "",
     prefillProf: String = "",
     prefillCategory: String = "",
-    initialAttachmentUri: Uri? = null,
+    initialAttachmentUris: List<Uri> = emptyList(),
     onSubmitIssue: (IssueSubmissionDraft, List<SelectedAttachment>) -> Unit,
     onResetSubmitState: () -> Unit,
     onBack: () -> Unit,
@@ -178,9 +178,9 @@ fun CommunityScreen(
         attachmentWarning = warnings.firstOrNull()
     }
 
-    LaunchedEffect(initialAttachmentUri) {
-        if (initialAttachmentUri != null) {
-            addSelectedUris(listOf(initialAttachmentUri))
+    LaunchedEffect(initialAttachmentUris) {
+        if (initialAttachmentUris.isNotEmpty()) {
+            addSelectedUris(initialAttachmentUris)
         }
     }
 
@@ -1499,19 +1499,19 @@ fun SettingsScreen(
                 Spacer(Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     UninaPillButton(
-                        text = "Segnala un bug",
+                        text = "Segnala bug",
                         icon = Icons.Rounded.BugReport,
                         onClick = onOpenBetaFeedback,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.15f),
                     )
                     UninaPillButton(
                         text = "Versioni",
                         icon = Icons.AutoMirrored.Rounded.OpenInNew,
                         onClick = { SystemIntents.openCustomTab(context, appRelease.releaseUrl) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.95f),
                     )
                 }
             }

@@ -30,6 +30,7 @@ import androidx.glance.unit.ColorProvider
 import it.unina.informatica.app.MainActivity
 import it.unina.informatica.app.UninaApp
 import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.ui.theme.CoursePalette
 import kotlinx.coroutines.flow.first
 
 class TodayScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -44,29 +45,61 @@ class TodayScheduleGlanceWidget : GlanceAppWidget() {
         val dayName = ContentHelpers.dayOfWeekItalian(todayNum)
         var headerSub = "Orario di oggi"
         var dietiBadge = "DIETI"
+        var dietiBadgeColor = Color(0xFFCBD5E1)
         var lines = listOf("Apri l'app per sincronizzare l'orario")
 
         if (repo != null) {
             val profile = runCatching { repo.prefs.getProfile() }.getOrNull()
             val sched = runCatching { repo.schedulePayloadFlow.first() }.getOrNull()
             val status = runCatching { repo.dietiStatusFlow.first() }.getOrNull()
-            if (status != null) dietiBadge = "DIETI: ${status.label}"
+            if (status != null) {
+                dietiBadge = "DIETI: ${status.label}"
+                dietiBadgeColor = when (status.status.lowercase()) {
+                    "online" -> Color(0xFF86EFAC)
+                    "degraded" -> Color(0xFFFCD34D)
+                    "maintenance" -> Color(0xFFC4B5FD)
+                    "down" -> Color(0xFFFCA5A5)
+                    else -> Color(0xFFCBD5E1)
+                }
+            }
             if (profile != null && sched != null) {
                 headerSub = "$dayName • ${profile.year}° Anno ${profile.channel}"
-                val today = sched.entries
-                    .filter { it.year == profile.year && it.channel.equals(profile.channel, true) && it.dayOfWeek == todayNum }
-                    .sortedBy { it.startTime }
-                lines = if (today.isEmpty()) {
-                    listOf("Nessuna lezione oggi — buono studio!")
+                val userSched = sched.entries.filter {
+                    it.year == profile.year && it.channel.equals(profile.channel, true)
+                }
+                val today = userSched
+                    .filter { it.dayOfWeek == todayNum }
+                    .sortedBy { ContentHelpers.parseClockMinutes(it.startTime) }
+                lines = if (today.isNotEmpty()) {
+                    today.take(3).map { "${it.startTime} ${CoursePalette.shortName(it.course)} (${it.roomId})" }
                 } else {
-                    today.take(3).map { "${it.startTime} ${it.course} (${it.roomId})" }
+                    var nextDayInfo: Pair<String, List<String>>? = null
+                    for (offset in 1..7) {
+                        val candDay = ((todayNum - 1 + offset) % 7) + 1
+                        val candLessons = userSched
+                            .filter { it.dayOfWeek == candDay }
+                            .sortedBy { ContentHelpers.parseClockMinutes(it.startTime) }
+                        if (candLessons.isNotEmpty()) {
+                            val label = if (offset == 1) "Domani" else ContentHelpers.dayOfWeekItalian(candDay)
+                            val firstLines = candLessons.take(2).map {
+                                "${it.startTime} ${CoursePalette.shortName(it.course)} (${it.roomId})"
+                            }
+                            nextDayInfo = label to firstLines
+                            break
+                        }
+                    }
+                    if (nextDayInfo != null) {
+                        listOf("Nessuna lezione oggi — prossima (${nextDayInfo.first}):") + nextDayInfo.second
+                    } else {
+                        listOf("Nessuna lezione oggi — buono studio!")
+                    }
                 }
             }
         }
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             action = UninaApp.ACTION_SHORTCUT
-            putExtra(UninaApp.EXTRA_DESTINATION, "agenda")
+            putExtra(UninaApp.EXTRA_DESTINATION, "schedule")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
@@ -92,7 +125,7 @@ class TodayScheduleGlanceWidget : GlanceAppWidget() {
                         Spacer(GlanceModifier.defaultWeight())
                         Text(
                             text = dietiBadge,
-                            style = TextStyle(color = ColorProvider(Color(0xFF86EFAC)), fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                            style = TextStyle(color = ColorProvider(dietiBadgeColor), fontSize = 11.sp, fontWeight = FontWeight.Medium),
                             maxLines = 1,
                         )
                     }

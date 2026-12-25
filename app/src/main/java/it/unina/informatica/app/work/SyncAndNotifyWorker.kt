@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.UninaApp
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.widget.NextExamGlanceWidget
@@ -97,6 +98,24 @@ class SyncAndNotifyWorker(
                     body = "informatica.dieti.unina.it è nuovamente raggiungibile.",
                     destination = "status",
                 )
+            }
+
+            // 5. Nuova versione app disponibile (una tantum per versionCode)
+            val appRelease = repo.appReleaseFlow.first()
+            val lastNotifiedRelease = repo.prefs.getLastNotifiedReleaseCode()
+            if (ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE) &&
+                appRelease.versionCode > lastNotifiedRelease
+            ) {
+                val versionLabel = appRelease.versionName.ifBlank { appRelease.tagName.trimStart('v') }
+                NotificationHelper.postNotification(
+                    context = applicationContext,
+                    channelId = NotificationHelper.CHANNEL_UPDATES,
+                    notificationId = 1004,
+                    title = "Aggiornamento disponibile: v$versionLabel",
+                    body = "Tocca per leggere le novità e aggiornare.",
+                    destination = "home",
+                )
+                repo.prefs.setLastNotifiedReleaseCode(appRelease.versionCode)
             }
         }
 

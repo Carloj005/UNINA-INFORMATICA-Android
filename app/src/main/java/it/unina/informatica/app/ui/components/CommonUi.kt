@@ -363,12 +363,8 @@ fun fileIconFor(ext: String): ImageVector = when (ext.lowercase()) {
     else -> Icons.Rounded.Description
 }
 
-fun parseClockMinutes(hhmm: String): Int {
-    val parts = hhmm.trim().split(":")
-    val h = parts.getOrNull(0)?.toIntOrNull() ?: 0
-    val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
-    return h * 60 + m
-}
+fun parseClockMinutes(hhmm: String): Int =
+    it.unina.informatica.app.data.repository.ContentHelpers.parseClockMinutes(hhmm)
 
 // =========================================================================
 // Mattoni del Design System UNINA Informatica (Michela Della Gatta)
@@ -682,13 +678,13 @@ fun UninaPillButton(
             .clip(RoundedCornerShape(27.dp))
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Text(
             text = text,

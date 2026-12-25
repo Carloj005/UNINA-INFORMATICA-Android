@@ -153,28 +153,14 @@ fun HomeScreen(
     }
 
     val nextExams = remember(calendar, profile.year, profile.channel, profile.pinnedCourses, profile.savedExamIds) {
-        val yearGroup = when (profile.year) {
-            1 -> "Primo Anno"
-            2 -> "Secondo Anno"
-            else -> "Terzo Anno"
-        }
-        calendar.entries
-            .filter { entry ->
-                ContentHelpers.isRealExamEntry(entry) && (
-                    entry.id in profile.savedExamIds ||
-                        (entry.repoCourse in profile.pinnedCourses && ContentHelpers.matchesChannel(entry.channel, profile.channel)) ||
-                        (profile.pinnedCourses.isEmpty() && entry.yearGroup == yearGroup && ContentHelpers.matchesChannel(entry.channel, profile.channel))
-                    )
-            }
-            .flatMap { entry ->
-                entry.dates.mapNotNull { d ->
-                    val days = ContentHelpers.daysUntilIsoDate(d.iso) ?: return@mapNotNull null
-                    if (days < 0) null else Triple(entry, d, days)
-                }
-            }
-            .sortedBy { it.third }
-            .distinctBy { (entry, d, _) -> "${entry.repoCourse.ifBlank { entry.course }.lowercase()}|${d.iso}" }
-            .take(4)
+        ContentHelpers.selectUpcomingExamsForStudent(
+            entries = calendar.entries,
+            year = profile.year,
+            channel = profile.channel,
+            pinnedCourses = profile.pinnedCourses,
+            savedExamIds = profile.savedExamIds,
+            includeYearFallbackWhenPinnedEmpty = true,
+        ).take(4)
     }
 
     val filesByPath = remember(allFiles) { allFiles.associateBy { it.urlPath } }

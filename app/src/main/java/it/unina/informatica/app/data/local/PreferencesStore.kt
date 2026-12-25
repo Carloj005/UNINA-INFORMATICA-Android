@@ -42,6 +42,7 @@ class PreferencesStore(private val context: Context) {
         val BACKUP_GIST_ID = stringPreferencesKey("backup_gist_id")
         val BETA_BANNER_DISMISSED = booleanPreferencesKey("beta_banner_dismissed")
         val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
+        val LAST_NOTIFIED_RELEASE_CODE = intPreferencesKey("last_notified_release_code")
         val LAST_DIETI_STATUS = stringPreferencesKey("last_dieti_status")
         val NOTIFIED_EXAM_KEYS = stringSetPreferencesKey("notified_exam_keys")
     }
@@ -108,6 +109,13 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setLastDietiStatus(status: String) {
         context.dataStore.edit { it[Keys.LAST_DIETI_STATUS] = status }
+    }
+
+    suspend fun getLastNotifiedReleaseCode(): Int =
+        safeDataFlow.first()[Keys.LAST_NOTIFIED_RELEASE_CODE] ?: 0
+
+    suspend fun setLastNotifiedReleaseCode(code: Int) {
+        context.dataStore.edit { it[Keys.LAST_NOTIFIED_RELEASE_CODE] = code }
     }
 
     suspend fun getNotifiedExamKeys(): Set<String> =

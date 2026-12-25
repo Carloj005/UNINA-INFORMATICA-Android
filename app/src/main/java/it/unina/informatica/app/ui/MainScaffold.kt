@@ -119,6 +119,7 @@ fun MainAppHost(vm: AppStateViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
     var agendaInitialTab by rememberSaveable { mutableIntStateOf(0) }
+    var agendaTabNonce by rememberSaveable { mutableIntStateOf(0) }
     var pendingArchiveFilter by remember { mutableStateOf<ArchiveFilterRequest?>(null) }
     var manualChangelog by remember { mutableStateOf<ReleaseChangelog?>(null) }
     var manualChangelogIsUpdate by remember { mutableStateOf(false) }
@@ -171,7 +172,18 @@ fun MainAppHost(vm: AppStateViewModel) {
             "home" -> { vm.clearOverlays(); currentTabIdx = MainTab.HOME.ordinal }
             "archive" -> { vm.clearOverlays(); currentTabIdx = MainTab.ARCHIVE.ordinal }
             "courses" -> { vm.clearOverlays(); currentTabIdx = MainTab.COURSES.ordinal }
-            "agenda" -> { vm.clearOverlays(); agendaInitialTab = 0; currentTabIdx = MainTab.AGENDA.ordinal }
+            "agenda" -> {
+                vm.clearOverlays()
+                agendaInitialTab = 0
+                agendaTabNonce++
+                currentTabIdx = MainTab.AGENDA.ordinal
+            }
+            "schedule" -> {
+                vm.clearOverlays()
+                agendaInitialTab = 1
+                agendaTabNonce++
+                currentTabIdx = MainTab.AGENDA.ordinal
+            }
             "maps" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Maps()) }
             "career" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Career(0)) }
             "status" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Status) }
@@ -189,7 +201,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                 title = draftTitle,
                 body = draftBody,
                 presetId = IssuePreset.SHARE_MATERIAL.id,
-                initialAttachmentUri = shared.fileUri,
+                initialAttachmentUris = shared.fileUris,
             )
         )
         vm.clearIncomingShare()
@@ -313,10 +325,12 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onOpenFile = { f, pg -> pushOverlay(OverlayRoute.FileViewer(f, pg)) },
                         onOpenAgendaExams = {
                             agendaInitialTab = 0
+                            agendaTabNonce++
                             currentTabIdx = MainTab.AGENDA.ordinal
                         },
                         onOpenAgendaSchedule = {
                             agendaInitialTab = 1
+                            agendaTabNonce++
                             currentTabIdx = MainTab.AGENDA.ordinal
                         },
                         onOpenArchive = {
@@ -360,6 +374,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                         calendar = calendar,
                         schedule = schedule,
                         initialTab = agendaInitialTab,
+                        tabRequestNonce = agendaTabNonce,
                         onToggleSaveExam = vm::toggleSavedExam,
                         onOpenRoomOnMap = { roomId -> pushOverlay(OverlayRoute.Maps(roomId)) },
                         onOpenCourse = openCourseByName,
@@ -560,7 +575,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             prefillCourse = currentOverlay.prefillCourse,
                             prefillProf = currentOverlay.prefillProf,
                             prefillCategory = currentOverlay.prefillCategory,
-                            initialAttachmentUri = currentOverlay.initialAttachmentUri,
+                            initialAttachmentUris = currentOverlay.initialAttachmentUris,
                             onSubmitIssue = { draft, attachments ->
                                 vm.submitIssueWithAttachments(context, draft, attachments)
                             },

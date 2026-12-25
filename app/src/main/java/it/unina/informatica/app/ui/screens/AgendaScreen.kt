@@ -140,6 +140,7 @@ fun AgendaScreen(
     calendar: CalendarPayload,
     schedule: SchedulePayload,
     initialTab: Int = 0,
+    tabRequestNonce: Int = 0,
     onToggleSaveExam: (String) -> Unit,
     onOpenRoomOnMap: (String) -> Unit,
     onOpenCourse: (String) -> Unit,
@@ -150,7 +151,7 @@ fun AgendaScreen(
     val ext = LocalDesignColors.current
     var tabIdx by rememberSaveable { mutableIntStateOf(initialTab) }
 
-    LaunchedEffect(initialTab) {
+    LaunchedEffect(initialTab, tabRequestNonce) {
         tabIdx = initialTab
     }
 

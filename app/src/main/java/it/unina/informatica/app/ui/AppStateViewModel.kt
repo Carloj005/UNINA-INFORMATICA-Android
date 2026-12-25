@@ -52,7 +52,7 @@ data class SharedIncomingPayload(
     val title: String = "",
     val text: String = "",
     val mimeType: String = "",
-    val fileUri: Uri? = null,
+    val fileUris: List<Uri> = emptyList(),
 )
 
 data class PomodoroState(
@@ -92,7 +92,7 @@ sealed interface OverlayRoute {
         val prefillCourse: String = "",
         val prefillProf: String = "",
         val prefillCategory: String = "",
-        val initialAttachmentUri: Uri? = null,
+        val initialAttachmentUris: List<Uri> = emptyList(),
     ) : OverlayRoute
     data object Status : OverlayRoute
     data object Settings : OverlayRoute

@@ -19,6 +19,7 @@ object NotificationHelper {
     const val CHANNEL_FILES = "unina_new_files"
     const val CHANNEL_EXAMS = "unina_exams"
     const val CHANNEL_STATUS = "unina_status"
+    const val CHANNEL_UPDATES = "unina_app_updates"
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -44,6 +45,13 @@ object NotificationHelper {
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
                     description = "Avvisi quando il sito DIETI torna online dopo un down."
+                },
+                NotificationChannel(
+                    CHANNEL_UPDATES,
+                    "Aggiornamenti app",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Avvisi quando è disponibile una nuova versione dell'app."
                 },
             )
         )

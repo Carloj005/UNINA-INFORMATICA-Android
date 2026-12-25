@@ -3,6 +3,7 @@ package it.unina.informatica.app.data.repository
 import it.unina.informatica.app.data.model.AppReleasePayload
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
+import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.model.OralFlashcard
 import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ZipEntryPreview
@@ -483,5 +484,72 @@ object ContentHelpers {
             ExamRegolamentoFilter.VECCHIO -> reg.equals("Vecchio Regolamento", ignoreCase = true)
             ExamRegolamentoFilter.TUTTI -> true
         }
+    }
+
+    /**
+     * Converte un orario "H:MM" o "HH:MM" in minuti dalla mezzanotte per ordinamenti cronologici sicuri.
+     */
+    fun parseClockMinutes(hhmm: String): Int {
+        val parts = hhmm.trim().split(":")
+        val h = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return 0
+        val m = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+        return h * 60 + m
+    }
+
+    /**
+     * Seleziona i prossimi appelli rilevanti per lo studente (usato sia in HomeScreen che in NextExamGlanceWidget):
+     * - Gli esami salvati esplicitamente (`savedExamIds`) vengono SEMPRE inclusi (anche Vecchio Regolamento).
+     * - Per corsi fissati (`pinnedCourses`) e fallback `yearGroup + channel` include solo regolamento `ATTUALI`.
+     * - Se `savedExamIds` e `pinnedCourses` sono vuoti (o non producono appelli futuri), ricade su `yearGroup + channel` (`ATTUALI`).
+     */
+    fun selectUpcomingExamsForStudent(
+        entries: List<ExamCalendarEntryDto>,
+        year: Int,
+        channel: String,
+        pinnedCourses: Set<String>,
+        savedExamIds: Set<String>,
+        today: LocalDate = LocalDate.now(),
+        includeYearFallbackWhenPinnedEmpty: Boolean = true,
+    ): List<Triple<ExamCalendarEntryDto, ExamDateDto, Long>> {
+        val yearGroup = when (year) {
+            1 -> "Primo Anno"
+            2 -> "Secondo Anno"
+            else -> "Terzo Anno"
+        }
+
+        fun extractSorted(filtered: List<ExamCalendarEntryDto>): List<Triple<ExamCalendarEntryDto, ExamDateDto, Long>> =
+            filtered
+                .flatMap { entry ->
+                    entry.dates.mapNotNull { d ->
+                        val days = daysUntilIsoDate(d.iso, today) ?: return@mapNotNull null
+                        if (days < 0L) null else Triple(entry, d, days)
+                    }
+                }
+                .sortedBy { it.third }
+                .distinctBy { (entry, d, _) -> "${entry.repoCourse.ifBlank { entry.course }.lowercase(Locale.ITALIAN)}|${d.iso}" }
+
+        val allowYearInline = (includeYearFallbackWhenPinnedEmpty && pinnedCourses.isEmpty()) ||
+            (savedExamIds.isEmpty() && pinnedCourses.isEmpty())
+
+        val primary = extractSorted(
+            entries.filter { entry ->
+                if (!isRealExamEntry(entry)) return@filter false
+                if (entry.id in savedExamIds) return@filter true
+                val isCurrent = matchesExamRegolamento(entry.regolamento, ExamRegolamentoFilter.ATTUALI)
+                if (!isCurrent || !matchesChannel(entry.channel, channel)) return@filter false
+                entry.repoCourse in pinnedCourses || (allowYearInline && entry.yearGroup == yearGroup)
+            }
+        )
+        if (primary.isNotEmpty() || allowYearInline) return primary
+
+        // Fallback pulito su anno + canale (ATTUALI) se gli esami salvati/fissati non hanno date future
+        return extractSorted(
+            entries.filter { entry ->
+                isRealExamEntry(entry) &&
+                    matchesExamRegolamento(entry.regolamento, ExamRegolamentoFilter.ATTUALI) &&
+                    matchesChannel(entry.channel, channel) &&
+                    entry.yearGroup == yearGroup
+            }
+        )
     }
 }
