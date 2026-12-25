@@ -138,4 +138,49 @@ class CareerCalculatorTest {
             CoursePalette.toneFor("Algoritmi I"),
         )
     }
+
+    @Test
+    fun prerequisiteResolutionAvoidsSubstringFalsePositivesAndSupportsExactAliases() {
+        val courses = listOf(
+            CourseDto(name = "Programmazione 1", yearGroup = "Primo Anno", propedeuticita = "Nessuna"),
+            CourseDto(name = "Algebra", yearGroup = "Primo Anno", propedeuticita = "Nessuna"),
+            CourseDto(name = "Analisi Matematica 1", yearGroup = "Primo Anno", propedeuticita = "Nessuna"),
+            CourseDto(name = "Fisica Generale 1", yearGroup = "Primo Anno", propedeuticita = "Nessuna"),
+            CourseDto(name = "Programmazione Object Oriented", yearGroup = "Primo Anno", propedeuticita = "Nessuna"),
+            CourseDto(
+                name = "Linguaggi di Programmazione 1",
+                yearGroup = "Secondo Anno",
+                propedeuticita = "Programmazione 1, Programmazione Object Oriented",
+            ),
+            CourseDto(
+                name = "Tecniche di Programmazione Avanzata",
+                yearGroup = "Esami a Scelta",
+                propedeuticita = "Linguaggi di Programmazione 1, Programmazione Object Oriented, Algebra",
+            ),
+            CourseDto(
+                name = "Corso Alias Test",
+                yearGroup = "Esami a Scelta",
+                propedeuticita = "Analisi 1; Programmazione I / Fisica",
+            ),
+        )
+
+        val graph = CareerCalculator.buildPrerequisiteGraph(courses, passedCourseNames = emptySet())
+        val byName = graph.associateBy { it.course.name }
+
+        // TPA NON deve includere Programmazione 1 (falso positivo substring dentro "Linguaggi di Programmazione 1")
+        assertEquals(
+            listOf(
+                "Linguaggi di Programmazione 1",
+                "Programmazione Object Oriented",
+                "Algebra",
+            ),
+            byName.getValue("Tecniche di Programmazione Avanzata").prerequisites,
+        )
+
+        // Alias esatti sui singoli token preservando l'ordine
+        assertEquals(
+            listOf("Analisi Matematica 1", "Programmazione 1", "Fisica Generale 1"),
+            byName.getValue("Corso Alias Test").prerequisites,
+        )
+    }
 }

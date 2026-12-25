@@ -556,6 +556,76 @@ object ContentHelpers {
     }
 
     /**
+     * Trova il prossimo appello futuro per uno specifico corso (usato in Carriera -> Propedeuticità):
+     * - Preferisce sempre il regolamento `ATTUALI` (Nuovo + Scelta) evitando collisioni con `Vecchio Regolamento`.
+     * - Ricade su tutte le entry del corso SOLO se non esiste alcuna entry attuale.
+     * - Dà priorità al canale dello studente prima di considerare gli altri canali.
+     */
+    fun findNextExamForCourse(
+        courseName: String,
+        entries: List<ExamCalendarEntryDto>,
+        channel: String,
+        today: LocalDate = LocalDate.now(),
+    ): Triple<ExamCalendarEntryDto, ExamDateDto, Long>? {
+        val normCourse = CareerCalculator.normalizeName(courseName)
+        if (normCourse.isBlank()) return null
+
+        val allMatching = entries.filter { entry ->
+            isRealExamEntry(entry) && (
+                CareerCalculator.normalizeName(entry.repoCourse) == normCourse ||
+                    CareerCalculator.normalizeName(entry.course) == normCourse
+                )
+        }
+        if (allMatching.isEmpty()) return null
+
+        val byRegolamento = allMatching
+            .filter { matchesExamRegolamento(it.regolamento, ExamRegolamentoFilter.ATTUALI) }
+            .ifEmpty { allMatching }
+
+        val byChannel = byRegolamento
+            .filter { matchesChannel(it.channel, channel) }
+            .ifEmpty { byRegolamento }
+
+        fun earliestUpcoming(pool: List<ExamCalendarEntryDto>): Triple<ExamCalendarEntryDto, ExamDateDto, Long>? =
+            pool
+                .flatMap { entry ->
+                    entry.dates.mapNotNull { d ->
+                        val days = daysUntilIsoDate(d.iso, today) ?: return@mapNotNull null
+                        if (days < 0L) null else Triple(entry, d, days)
+                    }
+                }
+                .minWithOrNull(compareBy<Triple<ExamCalendarEntryDto, ExamDateDto, Long>> { it.second.iso }.thenBy { it.third })
+
+        return earliestUpcoming(byChannel) ?: earliestUpcoming(byRegolamento)
+    }
+
+    /**
+     * Calcola il prossimo indice nel mazzo flashcard dopo una valutazione:
+     * quando `onlyToReview == true` e la carta viene marcata come "La so" (`markedMastered == true`),
+     * la carta esce dal mazzo attivo e la carta successiva scala allo stesso indice senza salti.
+     */
+    fun nextFlashcardIndexAfterReview(
+        currentIdx: Int,
+        activeDeckSize: Int,
+        onlyToReview: Boolean,
+        markedMastered: Boolean,
+    ): Int {
+        if (activeDeckSize <= 1) return 0
+        val safe = currentIdx.coerceIn(0, activeDeckSize - 1)
+        return if (onlyToReview && markedMastered) {
+            safe % (activeDeckSize - 1)
+        } else {
+            (safe + 1) % activeDeckSize
+        }
+    }
+
+    fun prevFlashcardIndex(currentIdx: Int, activeDeckSize: Int): Int {
+        if (activeDeckSize <= 1) return 0
+        val safe = currentIdx.coerceIn(0, activeDeckSize - 1)
+        return if (safe == 0) activeDeckSize - 1 else safe - 1
+    }
+
+    /**
      * Genera un file iCalendar RFC 5545 valido (con terminatori CRLF) per l'orario settimanale
      * dello studente (14 settimane ricorrenti), pronto per importazione in Google Calendar / Calendario Android.
      */

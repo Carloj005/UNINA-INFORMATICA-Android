@@ -494,4 +494,86 @@ class ContentHelpersTest {
         assertTrue(ics.contains("DTEND;TZID=Europe/Rome:20270108T110000"))
         assertTrue(ics.contains("DTEND;TZID=Europe/Rome:20270108T160000"))
     }
+
+    @Test
+    fun findsNextExamForCoursePreferringAttualiAndStudentChannel() {
+        val today = LocalDate.of(2027, 1, 5)
+        val entries = listOf(
+            ExamCalendarEntryDto(
+                id = "so-vo-earlier",
+                regolamento = "Vecchio Regolamento",
+                course = "Laboratorio di Sistemi Operativi",
+                repoCourse = "Sistemi Operativi",
+                prof = "Alessandra Rossi",
+                channel = "FG1",
+                dates = listOf(ExamDateDto("2027-01-08", "08/01/2027")),
+            ),
+            ExamCalendarEntryDto(
+                id = "so-nuovo-fg2",
+                regolamento = "Nuovo Regolamento",
+                course = "Sistemi Operativi",
+                repoCourse = "Sistemi Operativi",
+                prof = "Walter Balzano",
+                channel = "FG2",
+                dates = listOf(ExamDateDto("2027-01-14", "14/01/2027")),
+            ),
+            ExamCalendarEntryDto(
+                id = "so-nuovo-fg1",
+                regolamento = "Nuovo Regolamento",
+                course = "Sistemi Operativi",
+                repoCourse = "Sistemi Operativi",
+                prof = "Alberto Finzi",
+                channel = "FG1",
+                dates = listOf(ExamDateDto("2027-01-15", "15/01/2027")),
+            ),
+            ExamCalendarEntryDto(
+                id = "only-vo",
+                regolamento = "Vecchio Regolamento",
+                course = "Corso Solo VO",
+                repoCourse = "Corso Solo VO",
+                prof = "Prof. VO",
+                channel = "FG1",
+                dates = listOf(ExamDateDto("2027-01-19", "19/01/2027")),
+            ),
+        )
+
+        // Per FG1: ignora Vecchio Regolamento (08/01) e preferisce FG1 Nuovo (15/01) su FG2 Nuovo (14/01)
+        val fg1 = ContentHelpers.findNextExamForCourse("Sistemi Operativi", entries, channel = "FG1", today = today)
+        assertNotNull(fg1)
+        assertEquals("so-nuovo-fg1", fg1!!.first.id)
+        assertEquals("2027-01-15", fg1.second.iso)
+
+        // Per FG3 (nessuna entry FG3): fallback su altro canale ma SEMPRE dentro ATTUALI (14/01, non VO 08/01)
+        val fg3 = ContentHelpers.findNextExamForCourse("Sistemi Operativi", entries, channel = "FG3", today = today)
+        assertNotNull(fg3)
+        assertEquals("so-nuovo-fg2", fg3!!.first.id)
+        assertEquals("2027-01-14", fg3.second.iso)
+
+        // Se un corso ha SOLO Vecchio Regolamento, usa fallback su VO
+        val voOnly = ContentHelpers.findNextExamForCourse("Corso Solo VO", entries, channel = "FG1", today = today)
+        assertNotNull(voOnly)
+        assertEquals("only-vo", voOnly!!.first.id)
+    }
+
+    @Test
+    fun advancesAndRewindsFlashcardIndexWithoutSkippingInReviewMode() {
+        // In "Da ripassare" su [A, B, C] (size 3): marcando A (idx 0) "La so", B scala a idx 0 -> resta 0!
+        assertEquals(0, ContentHelpers.nextFlashcardIndexAfterReview(0, activeDeckSize = 3, onlyToReview = true, markedMastered = true))
+        // Marcando B (idx 1) "La so" su 3 carte -> C scala a idx 1 -> resta 1!
+        assertEquals(1, ContentHelpers.nextFlashcardIndexAfterReview(1, activeDeckSize = 3, onlyToReview = true, markedMastered = true))
+        // Marcando l'ultima carta C (idx 2) "La so" su 3 carte -> wrap a 0!
+        assertEquals(0, ContentHelpers.nextFlashcardIndexAfterReview(2, activeDeckSize = 3, onlyToReview = true, markedMastered = true))
+        // Ultima carta rimasta -> 0
+        assertEquals(0, ContentHelpers.nextFlashcardIndexAfterReview(0, activeDeckSize = 1, onlyToReview = true, markedMastered = true))
+
+        // In "Da ripassare" toccando "Da ripassare" (non esce dal mazzo) -> avanza normalmente
+        assertEquals(1, ContentHelpers.nextFlashcardIndexAfterReview(0, activeDeckSize = 3, onlyToReview = true, markedMastered = false))
+        // In modalità "Tutte" -> avanza normalmente anche su "La so"
+        assertEquals(1, ContentHelpers.nextFlashcardIndexAfterReview(0, activeDeckSize = 3, onlyToReview = false, markedMastered = true))
+
+        // Precedente con wrap-around
+        assertEquals(2, ContentHelpers.prevFlashcardIndex(0, activeDeckSize = 3))
+        assertEquals(0, ContentHelpers.prevFlashcardIndex(1, activeDeckSize = 3))
+        assertEquals(0, ContentHelpers.prevFlashcardIndex(0, activeDeckSize = 1))
+    }
 }

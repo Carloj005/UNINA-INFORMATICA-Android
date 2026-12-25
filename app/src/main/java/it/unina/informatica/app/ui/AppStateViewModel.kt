@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 
 data class SharedIncomingPayload(
     val title: String = "",
@@ -751,7 +752,9 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching {
                 val jsonText = repo.exportBackupJson()
-                context.contentResolver.openOutputStream(uri)?.use { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
+                val out = context.contentResolver.openOutputStream(uri)
+                    ?: throw IOException("Impossibile scrivere nel file selezionato.")
+                out.use { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
             }.onSuccess {
                 _statusBanner.value = "Backup JSON salvato correttamente."
             }.onFailure { err ->

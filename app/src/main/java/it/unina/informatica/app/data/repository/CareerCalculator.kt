@@ -265,20 +265,22 @@ object CareerCalculator {
 
         val found = linkedSetOf<String>()
         val normSelf = normalizeName(selfName)
-        val normRaw = normalizeName(cleaned)
-        val parts = cleaned.split(',', ';', '/').map { normalizeName(it) }.filter { it.isNotBlank() }
+        val parts = cleaned
+            .split(',', ';', '/')
+            .map { normalizeName(it.replace(Regex("""\([^)]*\)"""), " ")) }
+            .filter { it.length >= 4 }
 
-        for ((normName, dto) in knownByNorm) {
-            if (normName == normSelf || normName.length < 4) continue
-            val directMatch = normRaw.contains(normName) || parts.any { it == normName }
-            val aliasMatch = when (normName) {
-                "analisi matematica 1" -> normRaw.contains("analisi 1") || normRaw.contains("analisi matematica i")
-                "programmazione 1" -> normRaw.contains("programmazione 1") || normRaw.contains("programmazione i")
-                "fisica generale 1", "fisica 1" -> normRaw.contains("fisica")
-                else -> false
+        for (part in parts) {
+            if (part == normSelf) continue
+            val resolved = knownByNorm[part] ?: when (part) {
+                "analisi 1", "analisi matematica i" -> knownByNorm["analisi matematica 1"]
+                "programmazione 1", "programmazione i" -> knownByNorm["programmazione 1"]
+                "fisica", "fisica 1", "fisica generale 1", "fisica generale i", "fisica i" ->
+                    knownByNorm["fisica generale 1"] ?: knownByNorm["fisica 1"]
+                else -> null
             }
-            if (directMatch || aliasMatch) {
-                found += dto.name
+            if (resolved != null && normalizeName(resolved.name) != normSelf) {
+                found += resolved.name
             }
         }
         return found.toList()

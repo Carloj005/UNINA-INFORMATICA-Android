@@ -1,6 +1,7 @@
 package it.unina.informatica.app.data.repository
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -429,42 +430,47 @@ class UninaRepository(
     suspend fun importBackupJson(rawJson: String) = withContext(Dispatchers.IO) {
         val snap = json.decodeFromString<UserBackupSnapshot>(rawJson)
         val currentProfile = prefs.getProfile()
+
+        db.withTransaction {
+            db.careerDao().clearExamRecords()
+            snap.exams.forEach {
+                db.careerDao().upsertExamRecord(ExamRecordEntity(it.courseName, it.cfu, it.grade, it.dateIso, it.isElective))
+            }
+            db.studyDao().clearChecklist()
+            snap.completedChecklistPaths.forEach { path ->
+                val course = db.catalogDao().getFile(path)?.course ?: ""
+                db.studyDao().upsertChecklist(CourseChecklistEntity(path, course, true, System.currentTimeMillis()))
+            }
+            db.offlineDao().clearFavorites()
+            snap.favoritePaths.forEach { path ->
+                db.offlineDao().addFavorite(FavoriteFileEntity(path, System.currentTimeMillis()))
+            }
+            db.studyDao().clearReadingProgress()
+            snap.readingProgress.forEach {
+                db.studyDao().upsertReadingProgress(
+                    ReadingProgressEntity(it.urlPath, it.fileName, it.course, it.lastPage, it.totalPages, it.updatedAt)
+                )
+            }
+            db.studyDao().clearStudySessions()
+            snap.studySessions.forEach {
+                db.studyDao().insertStudySession(StudySessionEntity(0, it.courseName, it.durationMinutes, it.completedAt))
+            }
+            db.studyDao().clearFlashcardProgress()
+            snap.flashcardProgress.forEach {
+                db.studyDao().upsertFlashcardProgress(
+                    FlashcardProgressEntity(it.cardId, it.courseName, it.mastered, it.updatedAt)
+                )
+            }
+        }
+
         prefs.saveProfile(
             snap.profile.copy(
                 onboardingDone = true,
                 githubUsername = currentProfile.githubUsername.ifBlank { snap.profile.githubUsername },
                 backupGistId = currentProfile.backupGistId.ifBlank { snap.profile.backupGistId },
+                lastSeenVersionCode = maxOf(currentProfile.lastSeenVersionCode, snap.profile.lastSeenVersionCode),
             )
         )
-        db.careerDao().clearExamRecords()
-        snap.exams.forEach {
-            db.careerDao().upsertExamRecord(ExamRecordEntity(it.courseName, it.cfu, it.grade, it.dateIso, it.isElective))
-        }
-        db.studyDao().clearChecklist()
-        snap.completedChecklistPaths.forEach { path ->
-            val course = db.catalogDao().getFile(path)?.course ?: ""
-            db.studyDao().upsertChecklist(CourseChecklistEntity(path, course, true, System.currentTimeMillis()))
-        }
-        db.offlineDao().clearFavorites()
-        snap.favoritePaths.forEach { path ->
-            db.offlineDao().addFavorite(FavoriteFileEntity(path, System.currentTimeMillis()))
-        }
-        db.studyDao().clearReadingProgress()
-        snap.readingProgress.forEach {
-            db.studyDao().upsertReadingProgress(
-                ReadingProgressEntity(it.urlPath, it.fileName, it.course, it.lastPage, it.totalPages, it.updatedAt)
-            )
-        }
-        db.studyDao().clearStudySessions()
-        snap.studySessions.forEach {
-            db.studyDao().insertStudySession(StudySessionEntity(0, it.courseName, it.durationMinutes, it.completedAt))
-        }
-        db.studyDao().clearFlashcardProgress()
-        snap.flashcardProgress.forEach {
-            db.studyDao().upsertFlashcardProgress(
-                FlashcardProgressEntity(it.cardId, it.courseName, it.mastered, it.updatedAt)
-            )
-        }
     }
 
     suspend fun getFileByUrlPath(urlPath: String): CatalogFile? = withContext(Dispatchers.IO) {

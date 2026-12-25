@@ -46,6 +46,7 @@ class GitHubOAuthClient(
             val req = Request.Builder()
                 .url("https://github.com/login/device/code")
                 .header("Accept", "application/json")
+                .header("User-Agent", UninaApiClient.USER_AGENT)
                 .post(body)
                 .build()
             client.newCall(req).execute().use { resp ->
@@ -81,6 +82,7 @@ class GitHubOAuthClient(
         val req = Request.Builder()
             .url("https://github.com/login/oauth/access_token")
             .header("Accept", "application/json")
+            .header("User-Agent", UninaApiClient.USER_AGENT)
             .post(body)
             .build()
         client.newCall(req).execute().use { resp ->
@@ -100,11 +102,16 @@ class GitHubOAuthClient(
         }
     }
 
-    suspend fun fetchUsername(token: String): String = withContext(Dispatchers.IO) {
-        val req = Request.Builder()
-            .url("https://api.github.com/user")
+    private fun githubApiRequest(url: String, token: String): Request.Builder =
+        Request.Builder()
+            .url(url)
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", UninaApiClient.USER_AGENT)
+            .header("X-GitHub-Api-Version", GITHUB_API_VERSION)
+
+    suspend fun fetchUsername(token: String): String = withContext(Dispatchers.IO) {
+        val req = githubApiRequest("https://api.github.com/user", token)
             .get()
             .build()
         client.newCall(req).execute().use { resp ->
@@ -126,10 +133,7 @@ class GitHubOAuthClient(
             put("body", bodyText)
             put("labels", kotlinx.serialization.json.JsonArray(labels.map { JsonPrimitive(it) }))
         }.toString()
-        val req = Request.Builder()
-            .url("https://api.github.com/repos/$repoSlug/issues")
-            .header("Authorization", "Bearer $token")
-            .header("Accept", "application/vnd.github+json")
+        val req = githubApiRequest("https://api.github.com/repos/$repoSlug/issues", token)
             .post(payload.toRequestBody(JSON_MEDIA))
             .build()
         client.newCall(req).execute().use { resp ->
@@ -165,10 +169,7 @@ class GitHubOAuthClient(
         } else {
             "https://api.github.com/gists"
         }
-        val reqBuilder = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $token")
-            .header("Accept", "application/vnd.github+json")
+        val reqBuilder = githubApiRequest(url, token)
         val req = if (existingGistId.isNotBlank()) {
             reqBuilder.patch(payload.toRequestBody(JSON_MEDIA)).build()
         } else {
@@ -188,32 +189,45 @@ class GitHubOAuthClient(
 
     suspend fun downloadPrivateGistBackup(token: String, gistId: String): Pair<String, String> =
         withContext(Dispatchers.IO) {
-            val resolvedId = gistId.ifBlank { findExistingBackupGistId(token) }
-            require(resolvedId.isNotBlank()) { "Nessun backup Gist trovato su questo account GitHub." }
-            val req = Request.Builder()
-                .url("https://api.github.com/gists/$resolvedId")
-                .header("Authorization", "Bearer $token")
-                .header("Accept", "application/vnd.github+json")
-                .get()
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw IOException("Download Gist fallito (HTTP ${resp.code})")
-                val root = json.parseToJsonElement(raw).jsonObject
-                val files = root["files"]?.jsonObject ?: throw IOException("Gist privo di file")
-                val fileObj = files[BACKUP_FILENAME]?.jsonObject
-                    ?: throw IOException("File $BACKUP_FILENAME non trovato nel Gist")
-                val content = fileObj["content"]?.jsonPrimitive?.content
-                    ?: throw IOException("Contenuto backup vuoto")
-                resolvedId to content
+            val initialId = gistId.ifBlank { findExistingBackupGistId(token) }
+            require(initialId.isNotBlank()) { "Nessun backup Gist trovato su questo account GitHub." }
+
+            val firstAttempt = fetchGistBackupContent(token, initialId)
+            if (firstAttempt != null) return@withContext initialId to firstAttempt
+
+            // Fallback se il gistId salvato localmente è stato eliminato su GitHub (HTTP 404)
+            if (gistId.isNotBlank()) {
+                val discoveredId = findExistingBackupGistId(token)
+                if (discoveredId.isNotBlank() && discoveredId != initialId) {
+                    val secondAttempt = fetchGistBackupContent(token, discoveredId)
+                    if (secondAttempt != null) return@withContext discoveredId to secondAttempt
+                }
             }
+            throw IOException("Nessun backup Gist trovato su questo account GitHub.")
         }
 
+    /**
+     * Scarica il contenuto del file backup dal Gist indicato. Ritorna `null` solo su HTTP 404.
+     */
+    private fun fetchGistBackupContent(token: String, gistId: String): String? {
+        val req = githubApiRequest("https://api.github.com/gists/$gistId", token)
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (resp.code == 404) return null
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("Download Gist fallito (HTTP ${resp.code})")
+            val root = json.parseToJsonElement(raw).jsonObject
+            val files = root["files"]?.jsonObject ?: throw IOException("Gist privo di file")
+            val fileObj = files[BACKUP_FILENAME]?.jsonObject
+                ?: throw IOException("File $BACKUP_FILENAME non trovato nel Gist")
+            return fileObj["content"]?.jsonPrimitive?.content
+                ?: throw IOException("Contenuto backup vuoto")
+        }
+    }
+
     private fun findExistingBackupGistId(token: String): String {
-        val req = Request.Builder()
-            .url("https://api.github.com/gists?per_page=30")
-            .header("Authorization", "Bearer $token")
-            .header("Accept", "application/vnd.github+json")
+        val req = githubApiRequest("https://api.github.com/gists?per_page=30", token)
             .get()
             .build()
         client.newCall(req).execute().use { resp ->
@@ -243,5 +257,6 @@ class GitHubOAuthClient(
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private const val BACKUP_FILENAME = "unina_informatica_backup.json"
+        private const val GITHUB_API_VERSION = "2022-11-28"
     }
 }

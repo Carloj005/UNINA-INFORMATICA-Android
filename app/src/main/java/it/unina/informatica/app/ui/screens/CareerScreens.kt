@@ -127,39 +127,21 @@ private fun findNextExamForCourse(
     calendar: CalendarPayload,
     channel: String,
 ): NextExamInfo? {
-    val normCourse = CareerCalculator.normalizeName(course.name)
-    val candidates = calendar.entries.filter { entry ->
-        if (!ContentHelpers.isRealExamEntry(entry)) return@filter false
-        val sameCourse = CareerCalculator.normalizeName(entry.repoCourse) == normCourse ||
-            CareerCalculator.normalizeName(entry.course) == normCourse
-        sameCourse && ContentHelpers.matchesChannel(entry.channel, channel)
-    }.ifEmpty {
-        calendar.entries.filter { entry ->
-            if (!ContentHelpers.isRealExamEntry(entry)) return@filter false
-            CareerCalculator.normalizeName(entry.repoCourse) == normCourse ||
-                CareerCalculator.normalizeName(entry.course) == normCourse
-        }
-    }
-
-    var best: NextExamInfo? = null
-    for (entry in candidates) {
-        for (d in entry.dates) {
-            val days = ContentHelpers.daysUntilIsoDate(d.iso) ?: continue
-            if (days < 0L) continue
-            val parsed = runCatching { LocalDate.parse(d.iso) }.getOrNull() ?: continue
-            if (best == null || d.iso < best.iso) {
-                best = NextExamInfo(
-                    iso = d.iso,
-                    dayOfMonth = parsed.dayOfMonth,
-                    month1To12 = parsed.monthValue,
-                    daysUntil = days,
-                    prof = entry.prof,
-                    entryId = entry.id,
-                )
-            }
-        }
-    }
-    return best
+    val match = ContentHelpers.findNextExamForCourse(
+        courseName = course.name,
+        entries = calendar.entries,
+        channel = channel,
+    ) ?: return null
+    val (entry, date, days) = match
+    val parsed = runCatching { LocalDate.parse(date.iso) }.getOrNull() ?: return null
+    return NextExamInfo(
+        iso = date.iso,
+        dayOfMonth = parsed.dayOfMonth,
+        month1To12 = parsed.monthValue,
+        daysUntil = days,
+        prof = entry.prof,
+        entryId = entry.id,
+    )
 }
 
 @Composable

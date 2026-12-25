@@ -25,11 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +76,7 @@ import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.random.Random
 
 @Composable
 fun FlashcardsScreen(
@@ -91,6 +94,8 @@ fun FlashcardsScreen(
     var currentIndex by remember(sourceFile.urlPath) { mutableIntStateOf(0) }
     var showAnswer by remember(sourceFile.urlPath) { mutableStateOf(false) }
     var onlyToReview by remember(sourceFile.urlPath) { mutableStateOf(false) }
+    var shuffled by remember(sourceFile.urlPath) { mutableStateOf(false) }
+    var shuffleSeed by remember(sourceFile.urlPath) { mutableIntStateOf(0) }
 
     LaunchedEffect(sourceFile.urlPath) {
         loading = true
@@ -103,14 +108,18 @@ fun FlashcardsScreen(
             cards = parsed
             currentIndex = 0
             showAnswer = false
+            shuffled = false
         }.onFailure { err ->
             errorMsg = err.message ?: "Errore caricamento domande orali"
         }
         loading = false
     }
 
-    val activeDeck = remember(cards, masteredMap, onlyToReview) {
-        if (!onlyToReview) cards else cards.filter { masteredMap[it.id] != true }
+    val orderedCards = remember(cards, shuffled, shuffleSeed) {
+        if (!shuffled) cards else cards.shuffled(Random(shuffleSeed))
+    }
+    val activeDeck = remember(orderedCards, masteredMap, onlyToReview) {
+        if (!onlyToReview) orderedCards else orderedCards.filter { masteredMap[it.id] != true }
     }
     val safeIdx = currentIndex.coerceIn(0, (activeDeck.size - 1).coerceAtLeast(0))
     val currentCard = activeDeck.getOrNull(safeIdx)
@@ -148,13 +157,14 @@ fun FlashcardsScreen(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .fillMaxWidth(),
             ) {
             when {
                 loading -> {
                     Column(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -174,6 +184,7 @@ fun FlashcardsScreen(
                         icon = Icons.Rounded.Quiz,
                         title = "Non riesco a caricare le domande",
                         subtitle = errorMsg.orEmpty(),
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 }
 
@@ -182,39 +193,29 @@ fun FlashcardsScreen(
                         icon = Icons.Rounded.Quiz,
                         title = "Nessuna domanda strutturata trovata",
                         subtitle = "Apri il file direttamente dal catalogo per leggerlo per esteso.",
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 }
 
                 else -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "$masteredCount domande su ${cards.size} le sai",
-                            fontFamily = ArchivoFonts.body,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        if (masteredCount in 1 until cards.size) {
-                            UninaFilterChip(
-                                label = if (onlyToReview) "Tutte" else "Da ripassare",
-                                selected = onlyToReview,
-                                onClick = {
-                                    onlyToReview = !onlyToReview
-                                    currentIndex = 0
-                                    showAnswer = false
-                                },
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (masteredCount == 1) {
+                            "1 domanda su ${cards.size} la sai"
+                        } else {
+                            "$masteredCount domande su ${cards.size} le sai"
+                        },
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
 
                     Spacer(Modifier.height(10.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
@@ -228,13 +229,67 @@ fun FlashcardsScreen(
                         )
                     }
 
-                    Spacer(Modifier.height(20.dp))
+                    if (cards.size > 1) {
+                        Spacer(Modifier.height(12.dp))
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (activeDeck.size > 1) {
+                                item(key = "__prev__") {
+                                    UninaFilterChip(
+                                        label = "Precedente",
+                                        selected = false,
+                                        leadingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                        onClick = {
+                                            currentIndex = ContentHelpers.prevFlashcardIndex(safeIdx, activeDeck.size)
+                                            showAnswer = false
+                                        },
+                                    )
+                                }
+                            }
+                            item(key = "__shuffle__") {
+                                UninaFilterChip(
+                                    label = "Mescola",
+                                    selected = shuffled,
+                                    leadingIcon = Icons.Rounded.Shuffle,
+                                    onClick = {
+                                        if (!shuffled) {
+                                            shuffleSeed++
+                                            shuffled = true
+                                        } else {
+                                            shuffled = false
+                                        }
+                                        currentIndex = 0
+                                        showAnswer = false
+                                    },
+                                )
+                            }
+                            if (masteredCount in 1 until cards.size) {
+                                item(key = "__review__") {
+                                    UninaFilterChip(
+                                        label = if (onlyToReview) "Tutte" else "Da ripassare",
+                                        selected = onlyToReview,
+                                        onClick = {
+                                            onlyToReview = !onlyToReview
+                                            currentIndex = 0
+                                            showAnswer = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
 
                     if (currentCard == null) {
                         UninaEmptyState(
                             icon = Icons.Rounded.Check,
                             title = "Le sai tutte",
                             subtitle = "Hai completato tutte le domande da ripassare di questo corso.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         ) {
                             UninaPillButton(
                                 text = "Ripassa tutto da capo",
@@ -252,7 +307,7 @@ fun FlashcardsScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .padding(bottom = 16.dp)
+                                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                                 .clip(RoundedCornerShape(32.dp))
                                 .background(tone.fill)
                                 .verticalScroll(rememberScrollState())
@@ -352,9 +407,14 @@ fun FlashcardsScreen(
                         onClick = {
                             onMarkCard(currentCard.id, sourceFile.course, false)
                             showAnswer = false
-                            currentIndex = (safeIdx + 1) % activeDeck.size.coerceAtLeast(1)
+                            currentIndex = ContentHelpers.nextFlashcardIndexAfterReview(
+                                currentIdx = safeIdx,
+                                activeDeckSize = activeDeck.size,
+                                onlyToReview = onlyToReview,
+                                markedMastered = false,
+                            )
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.1f),
                     )
                     UninaPillButton(
                         text = "La so",
@@ -362,9 +422,14 @@ fun FlashcardsScreen(
                         onClick = {
                             onMarkCard(currentCard.id, sourceFile.course, true)
                             showAnswer = false
-                            currentIndex = (safeIdx + 1) % activeDeck.size.coerceAtLeast(1)
+                            currentIndex = ContentHelpers.nextFlashcardIndexAfterReview(
+                                currentIdx = safeIdx,
+                                activeDeckSize = activeDeck.size,
+                                onlyToReview = onlyToReview,
+                                markedMastered = true,
+                            )
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.9f),
                     )
                 }
             }

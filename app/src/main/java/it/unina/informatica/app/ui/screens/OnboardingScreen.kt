@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -37,6 +41,7 @@ import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.ui.components.CourseCfuBadge
 import it.unina.informatica.app.ui.components.StatusBarLightIconsEffect
+import it.unina.informatica.app.ui.components.UninaActionPill
 import it.unina.informatica.app.ui.components.UninaCheckbox
 import it.unina.informatica.app.ui.components.UninaDivider
 import it.unina.informatica.app.ui.components.UninaPillButton
@@ -47,6 +52,8 @@ import it.unina.informatica.app.ui.theme.LocalDesignColors
 @Composable
 fun OnboardingScreen(
     courses: List<CourseDto>,
+    isSyncing: Boolean = false,
+    onRetrySync: () -> Unit = {},
     onFinish: (year: Int, channel: String, pinned: Set<String>) -> Unit,
 ) {
     val ext = LocalDesignColors.current
@@ -210,24 +217,71 @@ fun OnboardingScreen(
                     }
                 }
 
-                // 3. Corsi opzionali con badge CFU colorato + checkbox quadrata
-                if (suggestedCourses.isNotEmpty()) {
-                    Spacer(Modifier.height(30.dp))
-                    Text(
-                        text = "Quali corsi segui adesso?",
-                        fontFamily = ArchivoFonts.displayWide,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Facoltativo, puoi cambiarli quando vuoi.",
-                        fontFamily = ArchivoFonts.body,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
+                // 3. Corsi opzionali con badge CFU colorato + checkbox quadrata (con stato caricamento/offline)
+                Spacer(Modifier.height(30.dp))
+                Text(
+                    text = "Quali corsi segui adesso?",
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Facoltativo, puoi cambiarli quando vuoi.",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+
+                if (suggestedCourses.isEmpty()) {
+                    if (isSyncing) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.tile)
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Carico l'elenco dei corsi...",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 14.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.tile)
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "Elenco corsi non ancora disponibile offline. Puoi riprovare oppure iniziare subito e fissarli più tardi.",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            UninaActionPill(
+                                text = "Riprova",
+                                icon = Icons.Rounded.Refresh,
+                                onClick = onRetrySync,
+                            )
+                        }
+                    }
+                } else {
                     suggestedCourses.forEachIndexed { idx, c ->
                         val checked = c.name in pinned
                         val cfu = CareerCalculator.parseCfu(c.cfu)

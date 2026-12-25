@@ -223,6 +223,8 @@ fun MainAppHost(vm: AppStateViewModel) {
     if (!profile.onboardingDone) {
         OnboardingScreen(
             courses = catalog.courses,
+            isSyncing = isSyncing,
+            onRetrySync = { vm.refreshAll(force = true) },
             onFinish = { year, channel, pinned ->
                 vm.completeOnboarding(year, channel, pinned)
             },

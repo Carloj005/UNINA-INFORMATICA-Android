@@ -27,13 +27,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,13 +70,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import it.unina.informatica.app.data.model.CampusDto
 import it.unina.informatica.app.data.model.CampusPlaceDto
 import it.unina.informatica.app.data.model.CampusPlacesPayload
 import it.unina.informatica.app.ui.components.HeroTranslucentButton
 import it.unina.informatica.app.ui.components.PillSegmentedControl
 import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.ui.components.UninaActionPill
 import it.unina.informatica.app.ui.components.UninaDivider
 import it.unina.informatica.app.ui.components.UninaEmptyState
 import it.unina.informatica.app.ui.components.UninaFileIconTile
@@ -132,6 +137,7 @@ fun CampusMapsScreen(
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Tutti") }
     var fullscreenCampus by remember { mutableStateOf<CampusDto?>(null) }
+    var mapRetryNonce by remember(selectedCampusIdx) { mutableIntStateOf(0) }
 
     val currentCampus = campuses.getOrNull(selectedCampusIdx)
 
@@ -245,40 +251,112 @@ fun CampusMapsScreen(
                 }
             }
 
-            // Anteprima Mappa 270dp arrotondata 26dp con pulsante fullscreen in basso a destra
+            // Anteprima Mappa 260dp arrotondata 26dp con stato loading/offline/retry e pulsante fullscreen
             currentCampus?.let { c ->
                 item(key = "campus_map_${c.id}") {
+                    var mapLoaded by remember(c.mapImageUrl, mapRetryNonce) { mutableStateOf(false) }
+                    val mapRequest = remember(c.mapImageUrl, mapRetryNonce) {
+                        ImageRequest.Builder(context)
+                            .data(c.mapImageUrl)
+                            .setParameter("retry", mapRetryNonce, memoryCacheKey = null)
+                            .crossfade(true)
+                            .build()
+                    }
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(260.dp)
                             .clip(RoundedCornerShape(26.dp))
-                            .background(ext.tile)
-                            .clickable { fullscreenCampus = c },
+                            .background(ext.tile),
                     ) {
-                        AsyncImage(
-                            model = c.mapImageUrl,
+                        SubcomposeAsyncImage(
+                            model = mapRequest,
                             contentDescription = "Mappa ${c.name}",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
+                            onLoading = { mapLoaded = false },
+                            onError = { mapLoaded = false },
+                            onSuccess = { mapLoaded = true },
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(12.dp)
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.background)
-                                .clickable { fullscreenCampus = c },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Fullscreen,
-                                contentDescription = "Apri la mappa a schermo intero",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(22.dp),
-                            )
+                                .fillMaxSize()
+                                .clickable(enabled = mapLoaded) { fullscreenCampus = c },
+                            loading = {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(30.dp),
+                                        strokeWidth = 3.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = "Carico la mappa...",
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            error = {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CloudOff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(32.dp),
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = "Mappa non disponibile offline",
+                                        fontFamily = ArchivoFonts.body,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(Modifier.height(14.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        UninaActionPill(
+                                            text = "Riprova",
+                                            icon = Icons.Rounded.Refresh,
+                                            onClick = { mapRetryNonce++ },
+                                        )
+                                        UninaActionPill(
+                                            text = "Google Maps",
+                                            icon = Icons.Rounded.Directions,
+                                            onClick = { SystemIntents.openGoogleMaps(context, c.lat, c.lng, c.name) },
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        if (mapLoaded) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(12.dp)
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.background)
+                                    .clickable { fullscreenCampus = c },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Fullscreen,
+                                    contentDescription = "Apri la mappa a schermo intero",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
 
@@ -433,6 +511,15 @@ private fun FullscreenMapDialog(
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var retryNonce by remember(campus.id) { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val mapRequest = remember(campus.mapImageUrl, retryNonce) {
+        ImageRequest.Builder(context)
+            .data(campus.mapImageUrl)
+            .setParameter("retry", retryNonce, memoryCacheKey = null)
+            .crossfade(true)
+            .build()
+    }
     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
         val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
         scale = nextScale
@@ -463,11 +550,17 @@ private fun FullscreenMapDialog(
                 }
             }
             activityWindow?.let { w ->
-                WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = false
+                WindowCompat.getInsetsController(w, w.decorView).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
             }
             onDispose {
                 activityWindow?.let { w ->
-                    WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = !isDark
+                    WindowCompat.getInsetsController(w, w.decorView).apply {
+                        isAppearanceLightStatusBars = !isDark
+                        isAppearanceLightNavigationBars = !isDark
+                    }
                 }
             }
         }
@@ -506,8 +599,8 @@ private fun FullscreenMapDialog(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    AsyncImage(
-                        model = campus.mapImageUrl,
+                    SubcomposeAsyncImage(
+                        model = mapRequest,
                         contentDescription = campus.name,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
@@ -518,6 +611,58 @@ private fun FullscreenMapDialog(
                                 translationX = offset.x
                                 translationY = offset.y
                             },
+                        loading = {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(34.dp),
+                                    strokeWidth = 3.dp,
+                                    color = Color(0xFFF1F5F9),
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = "Carico la mappa...",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 14.5.sp,
+                                    color = Color(0xFFA3B3C9),
+                                )
+                            }
+                        },
+                        error = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.CloudOff,
+                                    contentDescription = null,
+                                    tint = Color(0xFFA3B3C9),
+                                    modifier = Modifier.size(36.dp),
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = "Mappa non disponibile offline",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 16.sp,
+                                    color = Color(0xFFF1F5F9),
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                HeroTranslucentButton(
+                                    text = "Riprova",
+                                    icon = Icons.Rounded.Refresh,
+                                    onFill = Color.White,
+                                    onClick = { retryNonce++ },
+                                )
+                            }
+                        },
                     )
                 }
                 Row(
