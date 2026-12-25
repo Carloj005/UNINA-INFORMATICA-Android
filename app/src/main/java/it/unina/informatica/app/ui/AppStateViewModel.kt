@@ -90,6 +90,8 @@ sealed interface OverlayRoute {
         val isAppBetaFeedback: Boolean = false,
         val presetId: String = "",
         val prefillCourse: String = "",
+        val prefillProf: String = "",
+        val prefillCategory: String = "",
         val initialAttachmentUri: Uri? = null,
     ) : OverlayRoute
     data object Status : OverlayRoute
@@ -351,20 +353,44 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
             if (fullTextOffline) {
                 _fullTextResults.value = repo.searchOfflineFullText(query)
             } else {
-                val ftsHits = repo.searchCatalog(query)
-                if (ftsHits.isNotEmpty()) {
-                    _searchResults.value = ftsHits
+                val needle = ContentHelpers.normalizeForSearch(query)
+                val needleTokens = needle.split(' ').filter { it.isNotEmpty() }
+                val courses = catalogPayload.value.courses
+                val aliasByCourse = courses.associate { c ->
+                    c.name to ContentHelpers.normalizeForSearch("${c.name} ${c.aliases} ${c.titleEn} ${c.ssd}")
+                }
+                val matchedCourseNames = if (needle.isBlank()) {
+                    emptySet()
                 } else {
-                    val needle = ContentHelpers.normalizeForSearch(query)
-                    _searchResults.value = if (needle.isBlank()) {
-                        emptyList()
-                    } else {
-                        allFiles.value.filter { f ->
-                            ContentHelpers.normalizeForSearch("${f.name} ${f.course} ${f.prof} ${f.cat} ${f.subpath}")
-                                .contains(needle)
-                        }.take(250)
+                    courses.filter { c ->
+                        val aliasTokens = ContentHelpers.normalizeForSearch(c.aliases).split(' ').filter { it.isNotEmpty() }
+                        val blob = aliasByCourse[c.name].orEmpty()
+                        needleTokens.all { t -> t in aliasTokens || blob.contains(t) }
+                    }.map { it.name }.toSet()
+                }
+
+                val ftsHits = repo.searchCatalog(query)
+                val combined = linkedMapOf<String, CatalogFile>()
+                ftsHits.forEach { combined[it.urlPath] = it }
+
+                if (matchedCourseNames.isNotEmpty()) {
+                    allFiles.value.forEach { f ->
+                        if (f.course in matchedCourseNames && f.urlPath !in combined) {
+                            combined[f.urlPath] = f
+                        }
                     }
                 }
+
+                if (combined.isEmpty() && needle.isNotBlank()) {
+                    allFiles.value.forEach { f ->
+                        val courseBlob = aliasByCourse[f.course].orEmpty()
+                        val fileBlob = ContentHelpers.normalizeForSearch("${f.name} ${f.course} ${f.prof} ${f.cat} ${f.subpath}")
+                        if (needleTokens.all { t -> fileBlob.contains(t) || courseBlob.contains(t) }) {
+                            combined[f.urlPath] = f
+                        }
+                    }
+                }
+                _searchResults.value = combined.values.take(300)
             }
         }
     }

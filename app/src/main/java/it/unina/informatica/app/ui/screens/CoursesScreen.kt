@@ -23,11 +23,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EventAvailable
@@ -43,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CalendarPayload
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CourseDto
@@ -64,6 +71,7 @@ import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.CourseCfuBadge
 import it.unina.informatica.app.ui.components.HeroTranslucentButton
+import it.unina.informatica.app.ui.components.SelectiveGitCloneSheet
 import it.unina.informatica.app.ui.components.StatusBarLightIconsEffect
 import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.ui.components.UninaActionPill
@@ -72,6 +80,7 @@ import it.unina.informatica.app.ui.components.UninaDivider
 import it.unina.informatica.app.ui.components.UninaEmptyState
 import it.unina.informatica.app.ui.components.UninaFilterChip
 import it.unina.informatica.app.ui.components.UninaPillButton
+import it.unina.informatica.app.ui.components.UninaSearchPill
 import it.unina.informatica.app.ui.components.UninaSectionHeader
 import it.unina.informatica.app.ui.components.UninaTopBar
 import it.unina.informatica.app.ui.components.categoryDisplayIt
@@ -81,6 +90,8 @@ import it.unina.informatica.app.ui.components.semesterLabelIt
 import it.unina.informatica.app.ui.components.yearShortIt
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.CoursePalette
+import it.unina.informatica.app.ui.theme.LocalDesignColors
+import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 import kotlin.math.roundToInt
 
 private val COURSE_YEAR_FILTERS = listOf(
@@ -107,14 +118,37 @@ fun CoursesScreen(
     onOpenCourse: (CourseDto) -> Unit,
 ) {
     var selectedYear by rememberSaveable { mutableStateOf("Tutti") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    val filtered = remember(courses, selectedYear, pinnedCourses) {
-        val base = when (selectedYear) {
+    val filtered = remember(courses, selectedYear, pinnedCourses, searchQuery) {
+        val byYear = when (selectedYear) {
             "Tutti" -> courses
             "Fissati" -> courses.filter { it.name in pinnedCourses }
             else -> courses.filter { it.yearGroup == selectedYear }
         }
-        base.sortedWith(
+        val normTokens = ContentHelpers.normalizeForSearch(searchQuery)
+            .split(' ')
+            .filter { it.isNotBlank() }
+        val byQuery = if (normTokens.isEmpty()) {
+            byYear
+        } else {
+            byYear.filter { c ->
+                val blob = ContentHelpers.normalizeForSearch(
+                    buildString {
+                        append(c.name).append(' ')
+                        append(c.aliases).append(' ')
+                        append(c.titleEn).append(' ')
+                        append(c.ssd).append(' ')
+                        c.profs.forEach { p ->
+                            append(p.display).append(' ')
+                            append(p.teamsCode).append(' ')
+                        }
+                    }
+                )
+                normTokens.all { tok -> blob.contains(tok) }
+            }
+        }
+        byQuery.sortedWith(
             compareByDescending<CourseDto> { it.name in pinnedCourses }
                 .thenBy { YEAR_ORDER[it.yearGroup] ?: 9 }
                 .thenBy { it.name }
@@ -129,6 +163,13 @@ fun CoursesScreen(
         Spacer(Modifier.height(8.dp))
         UninaTopBar(title = "Corsi", modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(8.dp))
+        UninaSearchPill(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = "Cerca corso, sigla, docente o Teams",
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -146,11 +187,15 @@ fun CoursesScreen(
         if (filtered.isEmpty()) {
             UninaEmptyState(
                 icon = Icons.Rounded.School,
-                title = if (selectedYear == "Fissati") "Nessun corso fissato" else "Nessun corso",
-                subtitle = if (selectedYear == "Fissati") {
-                    "Tocca la puntina accanto a un corso per tenerlo in cima."
-                } else {
-                    "Sincronizza il catalogo dalla schermata Oggi."
+                title = when {
+                    searchQuery.isNotBlank() -> "Nessun corso trovato"
+                    selectedYear == "Fissati" -> "Nessun corso fissato"
+                    else -> "Nessun corso"
+                },
+                subtitle = when {
+                    searchQuery.isNotBlank() -> "Prova con un altro nome, sigla, docente o codice Teams."
+                    selectedYear == "Fissati" -> "Tocca la puntina accanto a un corso per tenerlo in cima."
+                    else -> "Sincronizza il catalogo dalla schermata Oggi."
                 },
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -220,26 +265,51 @@ fun CourseDetailScreen(
     isPinned: Boolean,
     completedChecklist: Set<String>,
     offlinePaths: Set<String>,
+    favorites: Set<String>,
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleChecklist: (String) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onOpenFile: (CatalogFile) -> Unit,
     onOpenFlashcards: (CatalogFile) -> Unit,
     onStartPomodoroForCourse: (String) -> Unit,
     onOpenReportIssue: (title: String, body: String) -> Unit,
+    onOpenReportTeams: (profName: String) -> Unit,
 ) {
     val context = LocalContext.current
+    val ext = LocalDesignColors.current
+    val isDark = LocalIsDarkTheme.current
     val tone = CoursePalette.toneFor(course.name)
-    StatusBarLightIconsEffect(lightIcons = !tone.isLightFill)
+    val listState = rememberLazyListState()
+    val overColoredHeader by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 260
+        }
+    }
+    StatusBarLightIconsEffect(lightIcons = if (overColoredHeader) !tone.isLightFill else isDark)
     val cfu = CareerCalculator.parseCfu(course.cfu)
     var selectedCat by remember(course.name) { mutableStateOf("Tutti") }
+    var selectedProf by remember(course.name) { mutableStateOf("Tutti") }
+    var showGitCloneSheet by remember(course.name) { mutableStateOf(false) }
 
     val categoriesWithCount = remember(files) {
         val counts = files.groupingBy { it.cat }.eachCount()
         listOf("Tutti" to files.size) + counts.entries.sortedBy { it.key }.map { it.key to it.value }
     }
-    val filteredFiles = remember(files, selectedCat) {
-        if (selectedCat == "Tutti") files else files.filter { it.cat == selectedCat }
+    val distinctProfsWithCount = remember(files) {
+        files.filter { it.prof.isNotBlank() }
+            .groupingBy { it.prof }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .map { it.key to it.value }
+    }
+    val hasMultiProfFiles = distinctProfsWithCount.size > 1
+    val filteredFiles = remember(files, selectedCat, selectedProf) {
+        files.filter { f ->
+            (selectedCat == "Tutti" || f.cat == selectedCat) &&
+                (selectedProf == "Tutti" || f.prof == selectedProf)
+        }
     }
     val oralMdFiles = remember(files) {
         files.filter { it.isMarkdown && it.cat.contains("orale", ignoreCase = true) }
@@ -276,7 +346,17 @@ fun CourseDetailScreen(
         }.joinToString(", ")
     }
 
+    if (showGitCloneSheet) {
+        SelectiveGitCloneSheet(
+            courses = listOf(course),
+            initialRelPath = course.relPath,
+            initialCourseName = course.name,
+            onDismiss = { showGitCloneSheet = false },
+        )
+    }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -328,8 +408,9 @@ fun CourseDetailScreen(
                     Spacer(Modifier.height(10.dp))
                     val semFormatted = semesterLabelIt(course.semester)
                     val semText = semFormatted.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
+                    val ssdText = course.ssd.trim().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                     Text(
-                        text = "$cfu CFU, ${yearShortIt(course.yearGroup)}$semText",
+                        text = "$cfu CFU, ${yearShortIt(course.yearGroup)}$semText$ssdText",
                         fontFamily = ArchivoFonts.body,
                         fontWeight = FontWeight.Medium,
                         fontSize = 15.5.sp,
@@ -410,7 +491,7 @@ fun CourseDetailScreen(
             }
         }
 
-        // Metadati Propedeuticità + Esame (definizione 2 colonne)
+        // Metadati completi + Azioni corso (GitHub / Clone Git)
         item {
             Column(
                 modifier = Modifier
@@ -418,16 +499,54 @@ fun CourseDetailScreen(
                     .padding(horizontal = 20.dp, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (course.titleEn.isNotBlank() && !course.titleEn.equals(course.name, ignoreCase = true)) {
+                    MetadataRow(label = "Titolo EN", value = course.titleEn.trim())
+                }
                 MetadataRow(label = "Propedeuticità", value = formattedPrereqs)
                 if (course.modalita.isNotBlank()) {
-                    val conciseMode = course.modalita
+                    val fullMode = course.modalita
                         .replace(Regex("""^L['’]esame si articola in prov[ae]:?\s*""", RegexOption.IGNORE_CASE), "")
-                        .substringBefore(" In caso")
-                        .substringBefore(" Per la")
                         .trim()
-                        .trimEnd('.')
                         .replaceFirstChar { it.uppercase() }
-                    MetadataRow(label = "Esame", value = conciseMode)
+                    ExpandableMetadataRow(
+                        label = "Esame",
+                        value = fullMode,
+                        expandLabel = "Mostra tutto",
+                    )
+                }
+                if (course.obiettivi.isNotBlank()) {
+                    ExpandableMetadataRow(
+                        label = "Obiettivi",
+                        value = course.obiettivi.trim(),
+                        expandLabel = "Leggi tutto",
+                    )
+                }
+                if (course.urlPath.isNotBlank() || course.relPath.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (course.urlPath.isNotBlank()) {
+                            UninaActionPill(
+                                text = "Apri su GitHub",
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                onClick = {
+                                    SystemIntents.openCustomTab(
+                                        context,
+                                        "${BuildConfig.REPO_BASE_URL}/tree/master/${course.urlPath}",
+                                    )
+                                },
+                            )
+                        }
+                        if (course.relPath.isNotBlank()) {
+                            UninaActionPill(
+                                text = "Clone Git (PC)",
+                                icon = Icons.Rounded.Code,
+                                onClick = { showGitCloneSheet = true },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -441,7 +560,7 @@ fun CourseDetailScreen(
                 )
             }
             itemsIndexed(course.profs, key = { _, p -> p.folder.ifBlank { p.display } }) { idx, prof ->
-                val cleanProf = prof.display.replace("Prof.ssa ", "").replace("Prof. ", "").trim()
+                val cleanProf = ContentHelpers.cleanProfName(prof.display)
                 val normProf = ContentHelpers.normalizeForSearch(cleanProf)
                 val tokens = normProf.split(" ").filter { it.length > 2 }
                 val email = profEmailEntries.firstOrNull { (calProf, _) ->
@@ -501,12 +620,29 @@ fun CourseDetailScreen(
                                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
                                     onClick = { SystemIntents.openCustomTab(context, prof.teamsUrl) },
                                 )
+                                else -> UninaActionPill(
+                                    text = "Segnala Teams",
+                                    icon = Icons.Rounded.Add,
+                                    onClick = { onOpenReportTeams(cleanProf) },
+                                )
                             }
                             if (!email.isNullOrBlank()) {
                                 UninaActionPill(
                                     text = "Email",
                                     icon = Icons.Rounded.Email,
                                     onClick = { SystemIntents.openEmail(context, email, course.name, cleanProf) },
+                                )
+                            }
+                            if (prof.urlPath.isNotBlank()) {
+                                UninaActionPill(
+                                    text = "Cartella GitHub",
+                                    icon = Icons.Rounded.Folder,
+                                    onClick = {
+                                        SystemIntents.openCustomTab(
+                                            context,
+                                            "${BuildConfig.REPO_BASE_URL}/tree/master/${prof.urlPath}",
+                                        )
+                                    },
                                 )
                             }
                             UninaActionPill(
@@ -560,14 +696,30 @@ fun CourseDetailScreen(
                                 )
                             }
                         }
+                        if (entry.note.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = entry.note,
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 13.5.sp,
+                                lineHeight = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(ext.tile)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
                         Spacer(Modifier.height(12.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             entry.dates.forEach { d ->
+                                val lbl = if (d.isTentative) "${formatIsoDayMonthShort(d.iso)} ⚠" else formatIsoDayMonthShort(d.iso)
                                 UninaActionPill(
-                                    text = formatIsoDayMonthShort(d.iso),
+                                    text = lbl,
                                     icon = Icons.Rounded.EventAvailable,
                                     onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
                                 )
@@ -607,11 +759,11 @@ fun CourseDetailScreen(
         } else {
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(categoriesWithCount) { (cat, count) ->
-                        val lbl = if (cat == "Tutti") "Tutti" else "${categoryDisplayIt(cat)} $count"
+                        val lbl = if (cat == "Tutti") "Tutti ($count)" else "${categoryDisplayIt(cat)} $count"
                         UninaFilterChip(
                             label = lbl,
                             selected = selectedCat == cat,
@@ -620,9 +772,34 @@ fun CourseDetailScreen(
                     }
                 }
             }
+            if (hasMultiProfFiles) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            UninaFilterChip(
+                                label = "Tutti i docenti",
+                                selected = selectedProf == "Tutti",
+                                onClick = { selectedProf = "Tutti" },
+                            )
+                        }
+                        items(distinctProfsWithCount, key = { it.first }) { (profName, count) ->
+                            val shortProf = ContentHelpers.cleanProfName(profName)
+                            UninaFilterChip(
+                                label = "$shortProf $count",
+                                selected = selectedProf == profName,
+                                onClick = { selectedProf = if (selectedProf == profName) "Tutti" else profName },
+                            )
+                        }
+                    }
+                }
+            }
             itemsIndexed(filteredFiles, key = { _, f -> f.urlPath }) { idx, f ->
                 val done = f.urlPath in completedChecklist
                 val isOffline = f.urlPath in offlinePaths
+                val isFav = f.urlPath in favorites
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -641,7 +818,7 @@ fun CourseDetailScreen(
                             checked = done,
                             onToggle = { onToggleChecklist(f.urlPath) },
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = cleanDisplayFileName(f.name),
                                 fontFamily = ArchivoFonts.body,
@@ -652,18 +829,34 @@ fun CourseDetailScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val meta = listOfNotNull(
+                            val line1 = listOfNotNull(
                                 categoryDisplayIt(f.cat),
+                                if (hasMultiProfFiles && f.prof.isNotBlank()) ContentHelpers.cleanProfName(f.prof) else null,
+                                f.subpath.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ")
+                            val line2 = listOfNotNull(
+                                f.dateDisplay.takeIf { it.isNotBlank() },
                                 if (f.size > 0) ContentHelpers.formatBytes(f.size) else null,
                                 if (isOffline) "offline" else null,
-                            ).joinToString(", ")
+                            ).joinToString(" · ")
                             Text(
-                                text = meta,
+                                text = if (line2.isNotBlank()) "$line1\n$line2" else line1,
                                 fontFamily = ArchivoFonts.body,
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
+                                lineHeight = 18.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onToggleFavorite(f.urlPath) },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = if (isFav) "Rimuovi dai preferiti" else "Salva nei preferiti",
+                                tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -681,15 +874,64 @@ private fun MetadataRow(label: String, value: String) {
             fontFamily = ArchivoFonts.body,
             fontSize = 15.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(120.dp),
+            modifier = Modifier.width(116.dp),
         )
         Text(
             text = value,
             fontFamily = ArchivoFonts.body,
             fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
+            lineHeight = 21.sp,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+@Composable
+private fun ExpandableMetadataRow(
+    label: String,
+    value: String,
+    expandLabel: String = "Mostra tutto",
+) {
+    var expanded by remember(value) { mutableStateOf(false) }
+    var hasOverflow by remember(value) { mutableStateOf(false) }
+
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Text(
+            text = label,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(116.dp),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = value,
+                fontFamily = ArchivoFonts.body,
+                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!expanded) hasOverflow = result.hasVisualOverflow
+                },
+            )
+            if (hasOverflow || expanded) {
+                Text(
+                    text = if (expanded) "Riduci" else expandLabel,
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 2.dp),
+                )
+            }
+        }
     }
 }

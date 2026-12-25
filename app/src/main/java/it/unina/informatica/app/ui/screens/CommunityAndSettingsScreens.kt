@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PermMedia
@@ -74,6 +75,7 @@ import it.unina.informatica.app.data.model.CommunityPayload
 import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.DeviceCodePrompt
 import it.unina.informatica.app.data.model.DietiStatusPayload
+import it.unina.informatica.app.data.model.ServiceStatusDto
 import it.unina.informatica.app.data.model.ThemeMode
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.remote.IssueGatewayClient
@@ -101,6 +103,18 @@ import it.unina.informatica.app.ui.theme.CoursePalette
 import it.unina.informatica.app.ui.theme.LocalDesignColors
 import java.util.Locale
 
+private val COMMUNITY_OTHER_CHANNELS = listOf(
+    Triple("Gruppi Telegram studenti", "Canali e gruppi del CdL", "https://t.me/+7HOZaOMbgSphNGM0"),
+    Triple("Discussioni su GitHub", "Domande, idee e confronti", "https://github.com/Carloj005/UNINA-INFORMATICA/discussions"),
+    Triple("Valutazione corsi e docenti", "Modulo anonimo", "https://forms.gle/seGUyzc2HiRxmpDs9"),
+    Triple("Valutazione qualità materiale", "Modulo anonimo", "https://forms.gle/KFHXPqoKNj1LyCk67"),
+    Triple(
+        "Raccolta domande esami orali",
+        "Modulo anonimo",
+        "https://docs.google.com/forms/d/e/1FAIpQLSfvGQmwT_MQWKN01Ru08KnlvdL-S65TlTPMx-NLvd9kYmX_Xg/viewform",
+    ),
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommunityScreen(
@@ -114,6 +128,8 @@ fun CommunityScreen(
     prefillTitle: String = "",
     prefillBody: String = "",
     prefillCourse: String = "",
+    prefillProf: String = "",
+    prefillCategory: String = "",
     initialAttachmentUri: Uri? = null,
     onSubmitIssue: (IssueSubmissionDraft, List<SelectedAttachment>) -> Unit,
     onResetSubmitState: () -> Unit,
@@ -126,8 +142,8 @@ fun CommunityScreen(
     var title by remember(prefillTitle) { mutableStateOf(prefillTitle) }
     var description by remember(prefillBody) { mutableStateOf(prefillBody) }
     var course by remember(prefillCourse) { mutableStateOf(prefillCourse) }
-    var prof by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("appunti") }
+    var prof by remember(prefillProf) { mutableStateOf(prefillProf) }
+    var category by remember(prefillCategory) { mutableStateOf(prefillCategory.ifBlank { "appunti" }) }
     var teamsCode by remember { mutableStateOf("") }
     var contact by remember { mutableStateOf("") }
     var includeDiagnostics by remember { mutableStateOf(true) }
@@ -703,15 +719,71 @@ fun CommunityScreen(
                         }
                     }
                 }
+
+                // Altri canali (Telegram, Discussions, Moduli anonimi)
+                item {
+                    Spacer(Modifier.height(26.dp))
+                    UninaSectionHeader(
+                        title = "Altri canali",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+                itemsIndexed(COMMUNITY_OTHER_CHANNELS) { idx, (label, sub, url) ->
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        if (idx > 0) UninaDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { SystemIntents.openCustomTab(context, url) }
+                                .padding(vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = label,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.5.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = sub,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 13.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+private fun statusLabelItalian(raw: String): String = when (raw.lowercase()) {
+    "online" -> "Online"
+    "degraded" -> "Lento"
+    "maintenance" -> "Manutenzione"
+    "down" -> "Down"
+    else -> "Non verificato"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ServicesStatusScreen(
     status: DietiStatusPayload,
     onRefresh: () -> Unit,
+    onReportCalendarError: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -719,14 +791,26 @@ fun ServicesStatusScreen(
     val formattedCheckedAt = remember(status.checkedAt) {
         ContentHelpers.formatIsoTimestampLocal(status.checkedAt)
     }
-    val allServices = remember(status) { status.services + status.extraServices }
-    val downServices = remember(allServices) { allServices.filter { !it.status.equals("online", ignoreCase = true) } }
-
-    val bigHeadline = when {
-        downServices.isEmpty() -> "Funziona tutto"
-        downServices.size == 1 -> "${downServices.first().name.replace(" UNINA", "")} non risponde"
-        else -> "${downServices.size} servizi non rispondono"
+    val downExtraServices = remember(status.extraServices) {
+        status.extraServices.filter { !it.status.equals("online", ignoreCase = true) }
     }
+    val dietiStatusNorm = status.status.lowercase()
+    val bigHeadline = when (dietiStatusNorm) {
+        "online" -> "Portale DIETI online"
+        "degraded" -> "Portale DIETI lento"
+        "maintenance" -> "DIETI in manutenzione"
+        "down" -> "Portale DIETI offline"
+        else -> {
+            val downDieti = status.services.filter { !it.status.equals("online", ignoreCase = true) }
+            if (status.services.isNotEmpty() && downDieti.isEmpty()) "Portale DIETI online"
+            else "Stato servizi DIETI"
+        }
+    }
+
+    val historyWindow = remember(status.history) {
+        status.history.takeLast(36)
+    }
+    var selectedBarIdx by remember(historyWindow) { mutableStateOf<Int?>(null) }
 
     Column(
         modifier = Modifier
@@ -760,78 +844,276 @@ fun ServicesStatusScreen(
                     lineHeight = 34.sp,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = buildString {
-                        val dietiText = if (status.status.equals("online", ignoreCase = true)) {
-                            "Il portale DIETI è online."
+                        val dietiText = if (dietiStatusNorm == "online") {
+                            "Il portale del CdL e la pagina del calendario esami rispondono correttamente."
                         } else {
                             status.summary.ifBlank { "Stato DIETI: ${status.label}." }
                         }
                         append(dietiText)
+                        if (dietiStatusNorm == "online" && downExtraServices.isNotEmpty()) {
+                            val names = downExtraServices.joinToString(", ") {
+                                it.name.replace(" UNINA", "").trim()
+                            }
+                            append(" Attenzione: $names non risponde al momento.")
+                        }
                         if (formattedCheckedAt.isNotBlank() && formattedCheckedAt != "—") {
-                            append(" Ultimo controllo: $formattedCheckedAt, si ripete ogni 30 minuti.")
+                            append(" Ultimo controllo: $formattedCheckedAt (ogni 30 min).")
                         } else {
                             append(" Controllo automatico ogni 30 minuti.")
                         }
                     },
                     fontFamily = ArchivoFonts.body,
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     lineHeight = 22.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(22.dp))
-            }
 
-            itemsIndexed(allServices, key = { _, s -> s.id }) { idx, svc ->
-                val isOnline = svc.status.equals("online", ignoreCase = true)
-                val dotColor = statusColorFor(svc.status)
-                val detailText = if (isOnline && svc.latencyMs > 0) {
-                    "Online, risponde in ${String.format(Locale.ITALIAN, "%.1f", svc.latencyMs / 1000.0)} s"
-                } else {
-                    svc.detail.ifBlank { if (isOnline) "Online" else "Non raggiungibile" }
-                }
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (idx > 0) UninaDivider()
-                    Row(
+                // Banner rassicurante quando DIETI è offline o in manutenzione
+                if (dietiStatusNorm == "down" || dietiStatusNorm == "maintenance") {
+                    Spacer(Modifier.height(16.dp))
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { SystemIntents.openCustomTab(context, svc.url) }
-                            .padding(vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(ext.tile)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
+                        Text(
+                            text = "L'app continua a funzionare",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = svc.name,
-                                fontFamily = ArchivoFonts.body,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.5.sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                text = detailText,
-                                fontFamily = ArchivoFonts.body,
-                                fontSize = 14.sp,
-                                color = if (isOnline) MaterialTheme.colorScheme.onSurfaceVariant else ext.err,
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                        Text(
+                            text = "Catalogo, appunti salvati offline, codici Teams e calendario esami già sincronizzato restano sempre consultabili qui.",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+
+                // Barra storico uptime interattiva
+                if (historyWindow.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(ext.tile)
+                            .padding(16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Ultimi ${historyWindow.size} controlli",
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            status.uptimePct?.let { pct ->
+                                val formattedPct = if (pct % 1.0 == 0.0) {
+                                    "${pct.toInt()}%"
+                                } else {
+                                    String.format(Locale.ITALIAN, "%.1f%%", pct)
+                                }
+                                Text(
+                                    text = "$formattedPct uptime",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.5.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            historyWindow.forEachIndexed { idx, pt ->
+                                val isSel = selectedBarIdx == idx
+                                val dimmed = selectedBarIdx != null && !isSel
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(if (isSel) 32.dp else 28.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(
+                                            statusColorFor(pt.s).copy(alpha = if (dimmed) 0.35f else 1f)
+                                        )
+                                        .clickable {
+                                            selectedBarIdx = if (isSel) null else idx
+                                        },
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        val inspected = selectedBarIdx?.let { historyWindow.getOrNull(it) }
+                        if (inspected != null) {
+                            val detail = listOfNotNull(
+                                ContentHelpers.formatIsoTimestampLocal(inspected.t).takeIf { it != "—" },
+                                statusLabelItalian(inspected.s),
+                                if (inspected.ms > 0) "${inspected.ms} ms" else null,
+                            ).joinToString(" · ")
+                            Text(
+                                text = detail,
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        } else {
+                            Text(
+                                text = "Tocca una barra per vedere data, stato e latenza",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                "online" to "Online",
+                                "degraded" to "Lento",
+                                "maintenance" to "Manutenzione",
+                                "down" to "Down",
+                            ).forEach { (code, lbl) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(statusColorFor(code)),
+                                    )
+                                    Text(
+                                        text = lbl,
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
             }
+
+            if (status.services.isNotEmpty()) {
+                item {
+                    UninaSectionHeader(title = "Portale DIETI")
+                }
+                itemsIndexed(status.services, key = { idx, s -> "dieti_${s.id}_$idx" }) { idx, svc ->
+                    ServiceStatusRow(
+                        svc = svc,
+                        showTopDivider = idx > 0,
+                        onClick = { SystemIntents.openCustomTab(context, svc.url) },
+                    )
+                }
+            }
+
+            if (status.extraServices.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(22.dp))
+                    UninaSectionHeader(title = "Altri servizi UNINA")
+                }
+                itemsIndexed(status.extraServices, key = { idx, s -> "extra_${s.id}_$idx" }) { idx, svc ->
+                    ServiceStatusRow(
+                        svc = svc,
+                        showTopDivider = idx > 0,
+                        onClick = { SystemIntents.openCustomTab(context, svc.url) },
+                    )
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(26.dp))
+                UninaPillButton(
+                    text = "Segnala problema calendario",
+                    icon = Icons.Rounded.Flag,
+                    onClick = onReportCalendarError,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceStatusRow(
+    svc: ServiceStatusDto,
+    showTopDivider: Boolean,
+    onClick: () -> Unit,
+) {
+    val ext = LocalDesignColors.current
+    val isOnline = svc.status.equals("online", ignoreCase = true)
+    val dotColor = statusColorFor(svc.status)
+    val detailText = if (isOnline && svc.latencyMs > 0) {
+        "Online, risponde in ${String.format(Locale.ITALIAN, "%.1f", svc.latencyMs / 1000.0)} s"
+    } else {
+        svc.detail.ifBlank { if (isOnline) "Online" else "Non raggiungibile" }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showTopDivider) UninaDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = svc.name,
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.5.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = detailText,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
+                    color = if (isOnline) MaterialTheme.colorScheme.onSurfaceVariant else ext.err,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

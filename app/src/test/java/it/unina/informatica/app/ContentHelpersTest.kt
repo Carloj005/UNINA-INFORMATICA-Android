@@ -5,7 +5,11 @@ import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.model.FilesCompactDto
+import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
+import it.unina.informatica.app.data.repository.GitCloneOs
+import it.unina.informatica.app.data.repository.RecentUpdateTarget
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -181,5 +185,103 @@ class ContentHelpersTest {
     fun buildsSafeFtsQuery() {
         assertEquals("bellman* ford* reti*", ContentHelpers.buildFtsQuery("Bellman-Ford, Rèti!"))
         assertEquals("c* o*", ContentHelpers.buildFtsQuery("C O"))
+    }
+
+    @Test
+    fun comparesFileNamesNaturallyWithNumbers() {
+        val raw = listOf("10.jpg", "2.jpg", "1.jpg", "page_12.png", "page_2.png", "page_1.png")
+        val sorted = raw.sortedWith { a, b -> ContentHelpers.compareNatural(a, b) }
+        assertEquals(
+            listOf("1.jpg", "2.jpg", "10.jpg", "page_1.png", "page_2.png", "page_12.png"),
+            sorted,
+        )
+    }
+
+    @Test
+    fun buildsSelectiveGitCloneCommandForAllOperatingSystems() {
+        val path = "Primo Anno/Primo Semestre/Programmazione"
+        val bash = ContentHelpers.buildSelectiveGitCloneCommand(path, GitCloneOs.BASH)
+        assertTrue(bash.contains("GIT_LFS_SKIP_SMUDGE=1 git clone"))
+        assertTrue(bash.contains("git lfs pull --include=\"$path/**\""))
+
+        val ps = ContentHelpers.buildSelectiveGitCloneCommand(path, GitCloneOs.POWERSHELL)
+        assertTrue(ps.contains("\$env:GIT_LFS_SKIP_SMUDGE=\"1\"; git clone"))
+        assertTrue(ps.contains("git lfs pull --include=\"$path/**\""))
+
+        val cmd = ContentHelpers.buildSelectiveGitCloneCommand(path, GitCloneOs.CMD)
+        assertTrue(cmd.contains("set GIT_LFS_SKIP_SMUDGE=1 && git clone"))
+        assertTrue(cmd.contains("git lfs pull --include=\"$path/**\""))
+    }
+
+    @Test
+    fun resolvesRecentUpdateToSingleFileOrFolderFilter() {
+        val singleFile = CatalogFile(
+            urlPath = "Primo/Geometria/Prof-Cioffi/appunti/Appunti.pdf",
+            name = "Appunti.pdf",
+            ext = ".pdf", size = 1000, yearGroup = "Primo Anno",
+            course = "Geometria", prof = "Prof.ssa Francesca Cioffi",
+            cat = "appunti", subpath = "", dateIso = "2026-12-20", dateDisplay = "20/12/2026",
+        )
+        val folderFile1 = CatalogFile(
+            urlPath = "Primo/Geometria/Prof-Cioffi/appunti/Annunziata/Lez1.pdf",
+            name = "Lez1.pdf",
+            ext = ".pdf", size = 500, yearGroup = "Primo Anno",
+            course = "Geometria", prof = "Prof.ssa Francesca Cioffi",
+            cat = "appunti", subpath = "Appunti-Lezione-Annunziata", dateIso = "2026-12-20", dateDisplay = "20/12/2026",
+        )
+        val folderFile2 = folderFile1.copy(
+            urlPath = "Primo/Geometria/Prof-Cioffi/appunti/Annunziata/Lez2.pdf",
+            name = "Lez2.pdf",
+        )
+        val files = listOf(singleFile, folderFile1, folderFile2)
+
+        val exactTarget = ContentHelpers.resolveRecentUpdateMatch(
+            RecentUpdateDto(
+                date = "20/12/2026", action = "Nuovo", yearGroup = "Primo Anno",
+                course = "Geometria", prof = "Prof.ssa Francesca Cioffi",
+                cat = "appunti", subpath = "", label = "Appunti.pdf",
+            ),
+            files,
+        )
+        assertTrue(exactTarget is RecentUpdateTarget.SingleFile)
+        assertEquals(singleFile.urlPath, (exactTarget as RecentUpdateTarget.SingleFile).file.urlPath)
+
+        val folderTarget = ContentHelpers.resolveRecentUpdateMatch(
+            RecentUpdateDto(
+                date = "20/12/2026", action = "Aggiornato", yearGroup = "Primo Anno",
+                course = "Geometria", prof = "Prof.ssa Francesca Cioffi",
+                cat = "appunti", subpath = "Appunti-Lezione-Annunziata", label = "Appunti-Lezione-Annunziata",
+            ),
+            files,
+        )
+        assertTrue(folderTarget is RecentUpdateTarget.FolderFilter)
+        val ff = folderTarget as RecentUpdateTarget.FolderFilter
+        assertEquals("Geometria", ff.course)
+        assertEquals("appunti", ff.cat)
+        assertEquals("Appunti-Lezione-Annunziata", ff.subpath)
+
+        val fallbackTarget = ContentHelpers.resolveRecentUpdateMatch(
+            RecentUpdateDto(
+                date = "20/12/2026", action = "Nuovo", yearGroup = "Terzo Anno",
+                course = "Corso Vuoto", prof = "", cat = "slides", subpath = "", label = "Intro.pdf",
+            ),
+            files,
+        )
+        assertTrue(fallbackTarget is RecentUpdateTarget.CourseFallback)
+        assertEquals("Corso Vuoto", (fallbackTarget as RecentUpdateTarget.CourseFallback).course)
+    }
+
+    @Test
+    fun filtersExamRegolamentoCorrectly() {
+        assertTrue(ContentHelpers.matchesExamRegolamento("Nuovo Regolamento", ExamRegolamentoFilter.ATTUALI))
+        assertTrue(ContentHelpers.matchesExamRegolamento("Esami a Scelta", ExamRegolamentoFilter.ATTUALI))
+        assertFalse(ContentHelpers.matchesExamRegolamento("Vecchio Regolamento", ExamRegolamentoFilter.ATTUALI))
+
+        assertTrue(ContentHelpers.matchesExamRegolamento("Nuovo Regolamento", ExamRegolamentoFilter.NUOVO))
+        assertFalse(ContentHelpers.matchesExamRegolamento("Esami a Scelta", ExamRegolamentoFilter.NUOVO))
+
+        assertTrue(ContentHelpers.matchesExamRegolamento("Esami a Scelta", ExamRegolamentoFilter.SCELTA))
+        assertTrue(ContentHelpers.matchesExamRegolamento("Vecchio Regolamento", ExamRegolamentoFilter.VECCHIO))
+        assertTrue(ContentHelpers.matchesExamRegolamento("Vecchio Regolamento", ExamRegolamentoFilter.TUTTI))
     }
 }

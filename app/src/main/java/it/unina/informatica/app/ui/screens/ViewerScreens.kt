@@ -33,6 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -73,12 +75,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -115,8 +123,10 @@ fun FileViewerScreen(
     file: CatalogFile,
     initialPage: Int?,
     pdfDarkMode: Boolean,
+    isFavorite: Boolean,
     repo: UninaRepository,
     onTogglePdfDarkMode: (Boolean) -> Unit,
+    onToggleFavorite: () -> Unit,
     onSwitchFile: (CatalogFile) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -128,6 +138,7 @@ fun FileViewerScreen(
     var errorMsg by remember(file.urlPath) { mutableStateOf<String?>(null) }
     var retryKey by remember(file.urlPath) { mutableIntStateOf(0) }
     var counterpart by remember(file.urlPath) { mutableStateOf<CatalogFile?>(null) }
+    var siblingImages by remember(file.urlPath) { mutableStateOf<List<CatalogFile>>(emptyList()) }
     var codeTextToCopy by remember(file.urlPath) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(file.urlPath, retryKey) {
@@ -138,6 +149,18 @@ fun FileViewerScreen(
         runCatching {
             val siblings = repo.getCourseFilesSync(file.course)
             counterpart = ContentHelpers.findLanguageCounterpart(file, siblings)
+            siblingImages = if (file.isImage) {
+                siblings
+                    .filter {
+                        it.isImage &&
+                            it.prof == file.prof &&
+                            it.cat == file.cat &&
+                            it.subpath == file.subpath
+                    }
+                    .sortedWith { a, b -> ContentHelpers.compareNatural(a.name, b.name) }
+            } else {
+                emptyList()
+            }
             repo.ensureFileOffline(file) { done, total ->
                 downloadedBytes = done
                 if (total > 0) {
@@ -159,6 +182,7 @@ fun FileViewerScreen(
     val screenBg = if (useDarkCanvas) DarkCanvasBg else MaterialTheme.colorScheme.background
     val barTitleColor = if (useDarkCanvas) Color(0xFFF1F5F9) else MaterialTheme.colorScheme.onBackground
     val barSubColor = if (useDarkCanvas) Color(0xFFA3B3C9) else MaterialTheme.colorScheme.onSurfaceVariant
+    val activeAccent = if (useDarkCanvas) Color(0xFF60A5FA) else MaterialTheme.colorScheme.primary
 
     Column(
         modifier = Modifier
@@ -175,7 +199,7 @@ fun FileViewerScreen(
             actions = {
                 counterpart?.let { other ->
                     val isTargetIt = other.urlPath.contains("/italiano/", true)
-                    IconButton(onClick = { onSwitchFile(other) }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { onSwitchFile(other) }, modifier = Modifier.size(40.dp)) {
                         Icon(
                             Icons.Rounded.Translate,
                             contentDescription = if (isTargetIt) "Versione Italiana" else "Versione Inglese",
@@ -184,7 +208,7 @@ fun FileViewerScreen(
                     }
                 }
                 if (file.isPdf && localFile != null) {
-                    IconButton(onClick = { onTogglePdfDarkMode(!pdfDarkMode) }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { onTogglePdfDarkMode(!pdfDarkMode) }, modifier = Modifier.size(40.dp)) {
                         Icon(
                             Icons.Rounded.DarkMode,
                             contentDescription = "Pagina scura",
@@ -197,10 +221,23 @@ fun FileViewerScreen(
                         onClick = {
                             SystemIntents.copyToClipboard(context, file.name, codeTextToCopy.orEmpty(), "Testo copiato")
                         },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(Icons.Rounded.ContentCopy, "Copia il testo", tint = barSubColor)
                     }
+                }
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = if (isFavorite) "Rimuovi dai preferiti" else "Salva nei preferiti",
+                        tint = if (isFavorite) activeAccent else barSubColor,
+                    )
+                }
+                IconButton(
+                    onClick = { SystemIntents.openCustomTab(context, file.githubBlobUrl) },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Apri su GitHub", tint = barSubColor)
                 }
                 IconButton(
                     onClick = {
@@ -210,7 +247,7 @@ fun FileViewerScreen(
                             "${file.name} (${file.course})\n${file.webPortalShareUrl}"
                         )
                     },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(Icons.Rounded.Share, "Condividi", tint = barSubColor)
                 }
@@ -336,7 +373,12 @@ fun FileViewerScreen(
                 }
 
                 file.isImage -> {
-                    ZoomableLocalImage(localFile = localFile!!)
+                    ZoomableLocalImage(
+                        localFile = localFile!!,
+                        siblingImages = siblingImages,
+                        currentFile = file,
+                        onSwitchFile = onSwitchFile,
+                    )
                 }
 
                 file.isCodeOrText -> {
@@ -640,6 +682,10 @@ private fun CodeAndMarkdownViewer(
     ext: String,
     onLoadedText: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val designExt = LocalDesignColors.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     var rawText by remember(textFile.absolutePath) { mutableStateOf("") }
     LaunchedEffect(textFile.absolutePath) {
         val loaded = withContext(Dispatchers.IO) {
@@ -652,8 +698,20 @@ private fun CodeAndMarkdownViewer(
     }
 
     val isDark = LocalIsDarkTheme.current
-    val highlighted = remember(rawText, ext, isDark) {
-        highlightSourceCode(rawText, ext, isDark)
+    val isMd = ext.equals(".md", ignoreCase = true)
+    val highlighted = remember(rawText, ext, isDark, primaryColor, designExt.tile) {
+        if (isMd) {
+            renderRichMarkdown(
+                markdown = rawText,
+                dark = isDark,
+                linkColor = primaryColor,
+                codeBg = designExt.tile,
+                quoteColor = mutedColor,
+                onOpenUrl = { url -> SystemIntents.openCustomTab(context, url) },
+            )
+        } else {
+            highlightSourceCode(rawText, ext, isDark)
+        }
     }
     val langLabel = when (ext.lowercase()) {
         ".java" -> "Java"
@@ -685,17 +743,163 @@ private fun CodeAndMarkdownViewer(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .then(if (ext == ".md") Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                .then(if (isMd) Modifier else Modifier.horizontalScroll(rememberScrollState()))
                 .padding(bottom = 32.dp),
         ) {
             Text(
                 text = highlighted,
-                fontFamily = if (ext == ".md") ArchivoFonts.body else FontFamily.Monospace,
-                fontSize = if (ext == ".md") 15.sp else 13.sp,
-                lineHeight = if (ext == ".md") 23.sp else 21.sp,
+                fontFamily = if (isMd) ArchivoFonts.body else FontFamily.Monospace,
+                fontSize = if (isMd) 15.5.sp else 13.sp,
+                lineHeight = if (isMd) 24.sp else 21.sp,
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
+    }
+}
+
+private val MD_INLINE_TOKEN_REGEX = Regex(
+    """\[([^\]\n]+)\]\((https?://[^)\s]+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*"""
+)
+
+private fun renderRichMarkdown(
+    markdown: String,
+    dark: Boolean,
+    linkColor: Color,
+    codeBg: Color,
+    quoteColor: Color,
+    onOpenUrl: (String) -> Unit,
+): AnnotatedString {
+    val headingColor = if (dark) Color(0xFF93C5FD) else Color(0xFF0F2C59)
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = linkColor,
+            fontWeight = FontWeight.Medium,
+            textDecoration = TextDecoration.Underline,
+        )
+    )
+    val inlineCodeStyle = SpanStyle(
+        fontFamily = FontFamily.Monospace,
+        background = codeBg,
+        fontSize = 13.5.sp,
+    )
+    val lines = markdown.replace("\r\n", "\n").split('\n')
+
+    return buildAnnotatedString {
+        var inCodeBlock = false
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("```")) {
+                inCodeBlock = !inCodeBlock
+                if (idx < lines.lastIndex) append('\n')
+                return@forEachIndexed
+            }
+
+            if (inCodeBlock) {
+                withStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        background = codeBg,
+                        fontSize = 13.sp,
+                    )
+                ) {
+                    append(rawLine)
+                }
+                if (idx < lines.lastIndex) append('\n')
+                return@forEachIndexed
+            }
+
+            val headingMatch = Regex("""^(#{1,4})\s+(.+)$""").matchEntire(trimmed)
+            when {
+                headingMatch != null -> {
+                    val level = headingMatch.groupValues[1].length
+                    val text = headingMatch.groupValues[2].trim()
+                    val size = when (level) {
+                        1 -> 22.sp
+                        2 -> 19.sp
+                        3 -> 17.sp
+                        else -> 16.sp
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = headingColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = size,
+                        )
+                    ) {
+                        appendMarkdownInline(text, linkStyles, inlineCodeStyle, onOpenUrl)
+                    }
+                }
+                trimmed == "---" || trimmed == "***" || trimmed == "___" -> {
+                    withStyle(SpanStyle(color = quoteColor)) {
+                        append("──────────")
+                    }
+                }
+                trimmed.startsWith("> ") -> {
+                    withStyle(SpanStyle(color = quoteColor, fontStyle = FontStyle.Italic)) {
+                        append("│ ")
+                        appendMarkdownInline(trimmed.removePrefix("> ").trim(), linkStyles, inlineCodeStyle, onOpenUrl)
+                    }
+                }
+                Regex("""^[-*+]\s+""").containsMatchIn(trimmed) -> {
+                    val indent = rawLine.takeWhile { it == ' ' }.length
+                    val prefix = if (indent >= 2) "   ◦ " else "• "
+                    val body = trimmed.replaceFirst(Regex("""^[-*+]\s+"""), "")
+                    append(prefix)
+                    appendMarkdownInline(body, linkStyles, inlineCodeStyle, onOpenUrl)
+                }
+                else -> {
+                    appendMarkdownInline(rawLine, linkStyles, inlineCodeStyle, onOpenUrl)
+                }
+            }
+            if (idx < lines.lastIndex) append('\n')
+        }
+    }
+}
+
+private fun AnnotatedString.Builder.appendMarkdownInline(
+    text: String,
+    linkStyles: TextLinkStyles,
+    inlineCodeStyle: SpanStyle,
+    onOpenUrl: (String) -> Unit,
+) {
+    var cursor = 0
+    for (m in MD_INLINE_TOKEN_REGEX.findAll(text)) {
+        if (m.range.first > cursor) {
+            append(text.substring(cursor, m.range.first))
+        }
+        when {
+            m.groups[1] != null && m.groups[2] != null -> {
+                val label = m.groups[1]!!.value
+                val url = m.groups[2]!!.value
+                val link = LinkAnnotation.Url(
+                    url = url,
+                    styles = linkStyles,
+                    linkInteractionListener = { onOpenUrl(url) },
+                )
+                withLink(link) {
+                    append(label)
+                }
+            }
+            m.groups[3] != null -> {
+                withStyle(inlineCodeStyle) {
+                    append(" ${m.groups[3]!!.value} ")
+                }
+            }
+            m.groups[4] != null -> {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append(m.groups[4]!!.value)
+                }
+            }
+            m.groups[5] != null -> {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    append(m.groups[5]!!.value)
+                }
+            }
+        }
+        cursor = m.range.last + 1
+    }
+    if (cursor < text.length) {
+        append(text.substring(cursor))
     }
 }
 
@@ -886,9 +1090,14 @@ private fun InAppZipExplorer(zipFile: File) {
 }
 
 @Composable
-private fun ZoomableLocalImage(localFile: File) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+private fun ZoomableLocalImage(
+    localFile: File,
+    siblingImages: List<CatalogFile> = emptyList(),
+    currentFile: CatalogFile? = null,
+    onSwitchFile: ((CatalogFile) -> Unit)? = null,
+) {
+    var scale by remember(localFile.absolutePath) { mutableFloatStateOf(1f) }
+    var offset by remember(localFile.absolutePath) { mutableStateOf(Offset.Zero) }
     val state = rememberTransformableState { zoomChange, panChange, _ ->
         val next = (scale * zoomChange).coerceIn(1f, 4f)
         scale = next
@@ -903,13 +1112,18 @@ private fun ZoomableLocalImage(localFile: File) {
         }
     }
 
+    val currentIdx = remember(siblingImages, currentFile?.urlPath) {
+        siblingImages.indexOfFirst { it.urlPath == currentFile?.urlPath }
+    }
+    val hasGallery = siblingImages.size > 1 && currentIdx >= 0 && onSwitchFile != null
+
     Column(modifier = Modifier.fillMaxSize().background(DarkCanvasBg)) {
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .transformable(state)
-                .pointerInput(Unit) {
+                .pointerInput(localFile.absolutePath) {
                     detectTapGestures(
                         onDoubleTap = {
                             if (scale > 1.2f) {
@@ -938,40 +1152,111 @@ private fun ZoomableLocalImage(localFile: File) {
                     },
             )
         }
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DarkCanvasBg)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Pizzica per ingrandire",
-                fontFamily = ArchivoFonts.body,
-                fontSize = 14.5.sp,
-                color = Color(0xFFA3B3C9),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        scale = (scale - 0.5f).coerceAtLeast(1f)
-                        if (scale == 1f) offset = Offset.Zero
-                    },
+            if (hasGallery) {
+                val hasPrev = currentIdx > 0
+                val hasNext = currentIdx < siblingImages.lastIndex
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.ZoomOut, "Riduci", tint = Color(0xFFF1F5F9))
+                    Row(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(DarkCanvasTile.copy(alpha = if (hasPrev) 1f else 0.45f))
+                            .clickable(enabled = hasPrev) { onSwitchFile!!(siblingImages[currentIdx - 1]) }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.NavigateBefore,
+                            contentDescription = "Immagine precedente",
+                            tint = Color(0xFFF1F5F9).copy(alpha = if (hasPrev) 1f else 0.35f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "Precedente",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = Color(0xFFF1F5F9).copy(alpha = if (hasPrev) 1f else 0.35f),
+                        )
+                    }
+                    Text(
+                        text = "${currentIdx + 1} di ${siblingImages.size}",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        color = Color(0xFFF1F5F9),
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(DarkCanvasTile.copy(alpha = if (hasNext) 1f else 0.45f))
+                            .clickable(enabled = hasNext) { onSwitchFile!!(siblingImages[currentIdx + 1]) }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Successivo",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = Color(0xFFF1F5F9).copy(alpha = if (hasNext) 1f else 0.35f),
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.NavigateNext,
+                            contentDescription = "Immagine successiva",
+                            tint = Color(0xFFF1F5F9).copy(alpha = if (hasNext) 1f else 0.35f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "${(scale * 100).toInt()}%",
+                    text = "Pizzica per ingrandire",
                     fontFamily = ArchivoFonts.body,
-                    fontWeight = FontWeight.SemiBold,
                     fontSize = 14.5.sp,
-                    color = Color(0xFFF1F5F9),
-                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    color = Color(0xFFA3B3C9),
                 )
-                IconButton(onClick = { scale = (scale + 0.5f).coerceAtMost(4f) }) {
-                    Icon(Icons.Rounded.ZoomIn, "Ingrandisci", tint = Color(0xFFF1F5F9))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            scale = (scale - 0.5f).coerceAtLeast(1f)
+                            if (scale == 1f) offset = Offset.Zero
+                        },
+                    ) {
+                        Icon(Icons.Rounded.ZoomOut, "Riduci", tint = Color(0xFFF1F5F9))
+                    }
+                    Text(
+                        text = "${(scale * 100).toInt()}%",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        color = Color(0xFFF1F5F9),
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    IconButton(onClick = { scale = (scale + 0.5f).coerceAtMost(4f) }) {
+                        Icon(Icons.Rounded.ZoomIn, "Ingrandisci", tint = Color(0xFFF1F5F9))
+                    }
                 }
             }
         }

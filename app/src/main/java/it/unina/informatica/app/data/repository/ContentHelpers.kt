@@ -4,6 +4,7 @@ import it.unina.informatica.app.data.model.AppReleasePayload
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.OralFlashcard
+import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ZipEntryPreview
 import java.io.File
 import java.text.Normalizer
@@ -15,6 +16,26 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.zip.ZipInputStream
+
+enum class GitCloneOs(val label: String) {
+    BASH("Linux / macOS"),
+    POWERSHELL("PowerShell"),
+    CMD("Windows CMD"),
+}
+
+enum class ExamRegolamentoFilter(val id: String, val label: String) {
+    ATTUALI("attuali", "Attuali (Nuovo + Scelta)"),
+    NUOVO("nuovo", "Nuovo Regolamento"),
+    SCELTA("scelta", "Esami a Scelta"),
+    VECCHIO("vecchio", "Vecchio Regolamento"),
+    TUTTI("tutti", "Tutti"),
+}
+
+sealed interface RecentUpdateTarget {
+    data class SingleFile(val file: CatalogFile) : RecentUpdateTarget
+    data class FolderFilter(val course: String, val cat: String, val subpath: String) : RecentUpdateTarget
+    data class CourseFallback(val course: String) : RecentUpdateTarget
+}
 
 object ContentHelpers {
 
@@ -320,5 +341,147 @@ object ContentHelpers {
         val prefix = if (start > 0) "…" else ""
         val suffix = if (end < clean.length) "…" else ""
         return prefix + clean.substring(start, end) + suffix
+    }
+
+    fun cleanProfName(raw: String): String = raw
+        .replace("Prof.ssa ", "", ignoreCase = true)
+        .replace("Prof. ", "", ignoreCase = true)
+        .trim()
+
+    /**
+     * Ordinamento naturale numerico per nomi file/immagini (es. `1.jpg`, `2.jpg`, `10.jpg`).
+     */
+    fun compareNatural(a: String, b: String): Int {
+        var ia = 0
+        var ib = 0
+        val la = a.length
+        val lb = b.length
+        while (ia < la && ib < lb) {
+            val ca = a[ia]
+            val cb = b[ib]
+            if (ca.isDigit() && cb.isDigit()) {
+                val startA = ia
+                while (ia < la && a[ia].isDigit()) ia++
+                val startB = ib
+                while (ib < lb && b[ib].isDigit()) ib++
+                val numA = a.substring(startA, ia).trimStart('0')
+                val numB = b.substring(startB, ib).trimStart('0')
+                if (numA.length != numB.length) return numA.length.compareTo(numB.length)
+                val cmp = numA.compareTo(numB)
+                if (cmp != 0) return cmp
+                // Tie-break su zeri iniziali (es. "01" vs "1")
+                val rawLenCmp = (ia - startA).compareTo(ib - startB)
+                if (rawLenCmp != 0) return rawLenCmp
+            } else {
+                val cmp = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+                if (cmp != 0) return cmp
+                ia++
+                ib++
+            }
+        }
+        if (ia < la || ib < lb) return (la - ia).compareTo(lb - ib)
+        return a.compareTo(b)
+    }
+
+    /**
+     * Genera i comandi di clone selettivo Git LFS (`GIT_LFS_SKIP_SMUDGE=1`) per PC,
+     * identici al generatore del portale web UNINA-INFORMATICA.
+     */
+    fun buildSelectiveGitCloneCommand(
+        relPath: String,
+        os: GitCloneOs = GitCloneOs.BASH,
+        repoUrl: String = "https://github.com/Carloj005/UNINA-INFORMATICA",
+    ): String {
+        val cleanPath = relPath.trim().trim('/')
+        val pullCmd = if (cleanPath.isNotEmpty()) {
+            "git lfs pull --include=\"$cleanPath/**\""
+        } else {
+            "git lfs pull"
+        }
+        return when (os) {
+            GitCloneOs.POWERSHELL -> buildString {
+                appendLine("git lfs install")
+                appendLine("\$env:GIT_LFS_SKIP_SMUDGE=\"1\"; git clone ${repoUrl}.git")
+                appendLine("cd UNINA-INFORMATICA")
+                append(pullCmd)
+            }
+            GitCloneOs.CMD -> buildString {
+                appendLine("git lfs install")
+                appendLine("set GIT_LFS_SKIP_SMUDGE=1 && git clone ${repoUrl}.git")
+                appendLine("cd UNINA-INFORMATICA")
+                append(pullCmd)
+            }
+            GitCloneOs.BASH -> buildString {
+                appendLine("git lfs install")
+                appendLine("GIT_LFS_SKIP_SMUDGE=1 git clone ${repoUrl}.git")
+                appendLine("cd UNINA-INFORMATICA")
+                append(pullCmd)
+            }
+        }
+    }
+
+    /**
+     * Risolve un elemento di `catalog.recentUpdates` verso:
+     * - un singolo file esatto da aprire subito nel Viewer, oppure
+     * - una sottocartella / filtro Archivio, oppure
+     * - il fallback sulla scheda del corso.
+     */
+    fun resolveRecentUpdateMatch(
+        update: RecentUpdateDto,
+        allFiles: List<CatalogFile>,
+    ): RecentUpdateTarget {
+        val courseFiles = allFiles.filter { f ->
+            f.course.equals(update.course, ignoreCase = true) &&
+                (update.cat.isBlank() || f.cat.equals(update.cat, ignoreCase = true))
+        }
+        val label = update.label.trim()
+        val subpath = update.subpath.trim()
+
+        // 1. Match esatto per nome file
+        val exactFile = courseFiles.firstOrNull { f ->
+            f.name.equals(label, ignoreCase = true) &&
+                (subpath.isBlank() || f.subpath.equals(subpath, ignoreCase = true))
+        }
+        if (exactFile != null) return RecentUpdateTarget.SingleFile(exactFile)
+
+        // 2. Match per sottocartella (es. "Appunti-Lezione-Annunziata" o "07-seconda-prova-valutativa")
+        val targetFolder = subpath.ifBlank { label }
+        if (targetFolder.isNotBlank()) {
+            val folderMatches = courseFiles.filter { f ->
+                f.subpath.equals(targetFolder, ignoreCase = true) ||
+                    f.subpath.startsWith("$targetFolder/", ignoreCase = true) ||
+                    f.subpath.endsWith("/$targetFolder", ignoreCase = true)
+            }
+            if (folderMatches.size == 1) return RecentUpdateTarget.SingleFile(folderMatches.first())
+            if (folderMatches.size > 1) {
+                return RecentUpdateTarget.FolderFilter(
+                    course = update.course,
+                    cat = update.cat,
+                    subpath = targetFolder,
+                )
+            }
+        }
+
+        // 3. Fallback su filtro corso + categoria se esistono file
+        if (courseFiles.size == 1) return RecentUpdateTarget.SingleFile(courseFiles.first())
+        if (courseFiles.isNotEmpty()) {
+            return RecentUpdateTarget.FolderFilter(
+                course = update.course,
+                cat = update.cat,
+                subpath = subpath,
+            )
+        }
+        return RecentUpdateTarget.CourseFallback(update.course)
+    }
+
+    fun matchesExamRegolamento(regolamento: String, filter: ExamRegolamentoFilter): Boolean {
+        val reg = regolamento.trim()
+        return when (filter) {
+            ExamRegolamentoFilter.ATTUALI -> !reg.equals("Vecchio Regolamento", ignoreCase = true)
+            ExamRegolamentoFilter.NUOVO -> reg.equals("Nuovo Regolamento", ignoreCase = true)
+            ExamRegolamentoFilter.SCELTA -> reg.equals("Esami a Scelta", ignoreCase = true)
+            ExamRegolamentoFilter.VECCHIO -> reg.equals("Vecchio Regolamento", ignoreCase = true)
+            ExamRegolamentoFilter.TUTTI -> true
+        }
     }
 }

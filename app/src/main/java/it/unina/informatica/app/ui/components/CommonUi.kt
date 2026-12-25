@@ -15,10 +15,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -31,15 +33,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
@@ -47,18 +54,29 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,8 +94,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import it.unina.informatica.app.BuildConfig
+import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
+import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.data.repository.GitCloneOs
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.CoursePalette
 import it.unina.informatica.app.ui.theme.CourseTone
@@ -276,8 +297,8 @@ fun categoryDisplayIt(cat: String): String = when (cat.lowercase(Locale.ITALIAN)
     "esercizi" -> "Esercizi"
     "progetti" -> "Progetti"
     "libri" -> "Libri"
-    "info-generali" -> "Info generali"
-    "contenuto-non-proprio" -> "Condivisi"
+    "info-generali" -> "Guide e info"
+    "contenuto-non-proprio" -> "Contributi"
     else -> cat.replaceFirstChar { it.uppercase() }
 }
 
@@ -1535,4 +1556,175 @@ fun EmptyStateCard(
     modifier: Modifier = Modifier,
 ) {
     UninaEmptyState(icon = icon, title = title, subtitle = subtitle, modifier = modifier)
+}
+
+/**
+ * Bottom sheet riutilizzabile per il Clone Git Selettivo su PC (con Git LFS senza scaricare tutto il repo).
+ * Usato sia dalla Scheda Corso sia da Hub.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SelectiveGitCloneSheet(
+    courses: List<CourseDto>,
+    initialRelPath: String = "",
+    initialCourseName: String = "",
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val ext = LocalDesignColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val selectableCourses = remember(courses) {
+        courses.filter { it.relPath.isNotBlank() }
+    }
+    var selectedPath by remember(initialRelPath, selectableCourses) {
+        mutableStateOf(
+            initialRelPath.ifBlank {
+                selectableCourses.firstOrNull { it.name.equals(initialCourseName, true) }?.relPath
+                    ?: selectableCourses.firstOrNull()?.relPath
+                    ?: "Primo Anno"
+            }
+        )
+    }
+    var selectedOsIdx by remember { mutableIntStateOf(0) }
+    val osList = GitCloneOs.entries
+    val activeOs = osList[selectedOsIdx.coerceIn(0, osList.lastIndex)]
+    val commandText = remember(selectedPath, activeOs) {
+        ContentHelpers.buildSelectiveGitCloneCommand(
+            relPath = selectedPath,
+            os = activeOs,
+            repoUrl = BuildConfig.REPO_BASE_URL,
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 36.dp),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Text(
+                    text = "Clone Git selettivo (PC)",
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Scarica sul computer solo la cartella del corso scelto senza consumare la quota Git LFS.",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (initialRelPath.isBlank() && selectableCourses.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "Cartella da scaricare",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(selectableCourses, key = { it.relPath }) { c ->
+                        UninaFilterChip(
+                            label = CoursePalette.shortName(c.name),
+                            selected = selectedPath == c.relPath,
+                            onClick = { selectedPath = c.relPath },
+                        )
+                    }
+                }
+            } else if (initialCourseName.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = initialCourseName,
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                PillSegmentedControl(
+                    options = osList.map { it.label },
+                    selectedIndex = selectedOsIdx,
+                    onSelect = { selectedOsIdx = it },
+                    compact = true,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(ext.tile)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(16.dp),
+            ) {
+                Text(
+                    text = commandText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                UninaPillButton(
+                    text = "Condividi",
+                    icon = Icons.Rounded.Share,
+                    onClick = {
+                        SystemIntents.shareText(
+                            context,
+                            "Comandi Git UNINA Informatica",
+                            commandText,
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                UninaPillButton(
+                    text = "Copia",
+                    icon = Icons.Rounded.ContentCopy,
+                    primary = true,
+                    onClick = {
+                        SystemIntents.copyToClipboard(
+                            context,
+                            "Comandi Git",
+                            commandText,
+                            "Comandi Git copiati",
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
 }

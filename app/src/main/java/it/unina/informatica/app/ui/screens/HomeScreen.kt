@@ -54,6 +54,7 @@ import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.data.repository.RecentUpdateTarget
 import it.unina.informatica.app.ui.ApkDownloadState
 import it.unina.informatica.app.ui.components.ExamUpcomingRow
 import it.unina.informatica.app.ui.components.HeroLessonBlock
@@ -64,12 +65,14 @@ import it.unina.informatica.app.ui.components.UninaPillButton
 import it.unina.informatica.app.ui.components.UninaSectionHeader
 import it.unina.informatica.app.ui.components.UninaTextLink
 import it.unina.informatica.app.ui.components.UninaTopBar
+import it.unina.informatica.app.ui.components.categoryDisplayIt
 import it.unina.informatica.app.ui.components.cleanDisplayFileName
 import it.unina.informatica.app.ui.components.formatDurationItalian
 import it.unina.informatica.app.ui.components.monthFullIt
 import it.unina.informatica.app.ui.components.parseClockMinutes
 import it.unina.informatica.app.ui.components.statusColorFor
 import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.CoursePalette
 import it.unina.informatica.app.ui.theme.LocalDesignColors
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -92,6 +95,8 @@ fun HomeScreen(
     onOpenFile: (CatalogFile, Int?) -> Unit,
     onOpenAgendaExams: () -> Unit,
     onOpenAgendaSchedule: () -> Unit,
+    onOpenArchive: () -> Unit,
+    onOpenArchiveFiltered: (ArchiveFilterRequest) -> Unit,
     onOpenRoomOnMap: (String) -> Unit,
     onOpenStatus: () -> Unit,
     onInstallUpdate: () -> Unit,
@@ -436,6 +441,111 @@ fun HomeScreen(
                         if (target.isNotBlank()) onOpenCourse(target) else onOpenAgendaExams()
                     },
                 )
+            }
+        }
+
+        // Materiali recenti (da catalog.recentUpdates)
+        val recentItems = catalog.recentUpdates.take(5)
+        if (recentItems.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(26.dp))
+                UninaSectionHeader(
+                    title = "Materiali recenti",
+                    trailing = {
+                        UninaTextLink(
+                            text = "Archivio",
+                            trailingIcon = null,
+                            onClick = onOpenArchive,
+                        )
+                    },
+                )
+            }
+            itemsIndexed(recentItems, key = { idx, u -> "rec_${idx}_${u.course}_${u.label}_${u.date}" }) { idx, u ->
+                val isNew = u.action.equals("Nuovo", ignoreCase = true)
+                val ext = LocalDesignColors.current
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (idx > 0) UninaDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                when (val target = ContentHelpers.resolveRecentUpdateMatch(u, allFiles)) {
+                                    is RecentUpdateTarget.SingleFile -> onOpenFile(target.file, null)
+                                    is RecentUpdateTarget.FolderFilter -> onOpenArchiveFiltered(
+                                        ArchiveFilterRequest(
+                                            cat = target.cat.ifBlank { "Tutti" },
+                                            course = target.course,
+                                            subpath = target.subpath,
+                                        )
+                                    )
+                                    is RecentUpdateTarget.CourseFallback -> onOpenCourse(target.course)
+                                }
+                            }
+                            .padding(vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = cleanDisplayFileName(u.label),
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val subLine = listOfNotNull(
+                                u.course.takeIf { it.isNotBlank() }?.let { CoursePalette.shortName(it) },
+                                ContentHelpers.cleanProfName(u.prof).takeIf { it.isNotBlank() },
+                                u.date.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ")
+                            if (subLine.isNotBlank()) {
+                                Text(
+                                    text = subLine,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (u.action.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isNew) MaterialTheme.colorScheme.primaryContainer else ext.tile)
+                                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = u.action,
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isNew) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            if (u.cat.isNotBlank()) {
+                                Text(
+                                    text = categoryDisplayIt(u.cat),
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 

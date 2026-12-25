@@ -18,18 +18,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,10 +58,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.unina.informatica.app.data.model.CalendarPayload
+import it.unina.informatica.app.data.model.ExamCalendarEntryDto
+import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
 import it.unina.informatica.app.ui.components.ExamDateColumn
+import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.PillSegmentedControl
 import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.ui.components.TimelineBreakRow
@@ -59,15 +74,66 @@ import it.unina.informatica.app.ui.components.UninaActionPill
 import it.unina.informatica.app.ui.components.UninaDivider
 import it.unina.informatica.app.ui.components.UninaEmptyState
 import it.unina.informatica.app.ui.components.UninaFilterChip
+import it.unina.informatica.app.ui.components.UninaPillButton
 import it.unina.informatica.app.ui.components.UninaSearchPill
+import it.unina.informatica.app.ui.components.UninaSectionHeader
+import it.unina.informatica.app.ui.components.UninaSwitchRow
 import it.unina.informatica.app.ui.components.UninaTextLink
 import it.unina.informatica.app.ui.components.UninaTopBar
 import it.unina.informatica.app.ui.components.formatIsoDayMonthShort
+import it.unina.informatica.app.ui.components.monthFullIt
+import it.unina.informatica.app.ui.components.monthShortIt
 import it.unina.informatica.app.ui.components.parseClockMinutes
+import it.unina.informatica.app.ui.components.pluralIt
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.LocalDesignColors
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class TimelineExamItem(
+    val entry: ExamCalendarEntryDto,
+    val date: ExamDateDto,
+    val monthKey: String,
+    val daysUntil: Long?,
+)
+
+private val EXAM_YEAR_OPTIONS = listOf(
+    "Tutti" to "Tutti gli anni",
+    "Primo Anno" to "1° anno",
+    "Secondo Anno" to "2° anno",
+    "Terzo Anno" to "3° anno",
+    "Esami a Scelta" to "A scelta",
+)
+
+private fun monthKeyOf(date: ExamDateDto): String =
+    date.monthKey.ifBlank { date.iso.take(7) }
+
+private fun formatMonthShortYear(monthKey: String): String {
+    val parts = monthKey.split("-")
+    if (parts.size != 2) return monthKey
+    val year = parts[0]
+    val month = parts[1].toIntOrNull() ?: return monthKey
+    val short = monthShortIt(month).replaceFirstChar { it.uppercase() }
+    return "$short $year"
+}
+
+private fun formatMonthFullYear(monthKey: String): String {
+    val parts = monthKey.split("-")
+    if (parts.size != 2) return monthKey
+    val year = parts[0]
+    val month = parts[1].toIntOrNull() ?: return monthKey
+    val full = monthFullIt(month).replaceFirstChar { it.uppercase() }
+    return "$full $year"
+}
+
+private fun formatExamCountdown(days: Long?): String? = when {
+    days == null -> null
+    days == 0L -> "oggi"
+    days == 1L -> "domani"
+    days > 1L -> "tra $days giorni"
+    days == -1L -> "ieri"
+    else -> "passato"
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AgendaScreen(
     profile: UserProfile,
@@ -78,6 +144,7 @@ fun AgendaScreen(
     onOpenRoomOnMap: (String) -> Unit,
     onOpenCourse: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onReportCalendarError: () -> Unit,
 ) {
     val context = LocalContext.current
     val ext = LocalDesignColors.current
@@ -98,20 +165,151 @@ fun AgendaScreen(
     var onlyMyChannel by rememberSaveable { mutableStateOf(true) }
     var onlySaved by rememberSaveable { mutableStateOf(false) }
     var selectedExamYear by rememberSaveable { mutableStateOf("Tutti") }
+    var regolamentoName by rememberSaveable { mutableStateOf(ExamRegolamentoFilter.ATTUALI.name) }
+    var selectedMonth by rememberSaveable { mutableStateOf("") }
+    var includePast by rememberSaveable { mutableStateOf(false) }
+    var chronologicalView by rememberSaveable { mutableStateOf(false) }
+    var showExamFiltersSheet by remember { mutableStateOf(false) }
+
+    val regolamentoFilter = remember(regolamentoName) {
+        ExamRegolamentoFilter.entries.firstOrNull { it.name == regolamentoName }
+            ?: ExamRegolamentoFilter.ATTUALI
+    }
 
     // Stato Orario
     var selectedDay by rememberSaveable {
         mutableIntStateOf(ContentHelpers.todayDayNumber().coerceIn(1, 5))
     }
 
-    val examYearOptions = listOf(
-        "Tutti" to "Tutti gli anni",
-        userYearGroup to "${profile.year}° anno",
-        "Primo Anno" to "1° anno",
-        "Secondo Anno" to "2° anno",
-        "Terzo Anno" to "3° anno",
-        "Esami a Scelta" to "A scelta",
-    ).distinctBy { it.first }
+    val realEntries = remember(calendar) {
+        calendar.entries.filter { ContentHelpers.isRealExamEntry(it) }
+    }
+
+    val baseEntries = remember(realEntries, examQuery, onlyMyChannel, onlySaved, selectedExamYear, regolamentoFilter, profile) {
+        val q = examQuery.trim().lowercase()
+        realEntries.filter { e ->
+            val okSaved = !onlySaved || e.id in profile.savedExamIds
+            val okYear = selectedExamYear == "Tutti" || e.yearGroup == selectedExamYear
+            val okChan = !onlyMyChannel || ContentHelpers.matchesChannel(e.channel, profile.channel)
+            val okReg = ContentHelpers.matchesExamRegolamento(e.regolamento, regolamentoFilter)
+            val okQuery = q.isBlank() ||
+                e.course.lowercase().contains(q) ||
+                e.aliases.lowercase().contains(q) ||
+                e.prof.lowercase().contains(q) ||
+                e.channel.lowercase().contains(q)
+            okSaved && okYear && okChan && okReg && okQuery
+        }
+    }
+
+    // Conteggio dinamico per mese (rispettando il toggle passati e tutti gli altri filtri)
+    val availableMonths = remember(baseEntries, includePast) {
+        val counts = linkedMapOf<String, Int>()
+        baseEntries.forEach { e ->
+            e.dates.forEach { d ->
+                val days = ContentHelpers.daysUntilIsoDate(d.iso)
+                val okTime = includePast || (days != null && days >= 0L)
+                if (okTime) {
+                    val mk = monthKeyOf(d)
+                    if (mk.length == 7) {
+                        counts[mk] = (counts[mk] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        counts.entries.sortedBy { it.key }.map { it.key to it.value }
+    }
+
+    // Pulisce eventuale mese selezionato se non più disponibile
+    LaunchedEffect(availableMonths, selectedMonth) {
+        if (selectedMonth.isNotBlank() && availableMonths.none { it.first == selectedMonth }) {
+            selectedMonth = ""
+        }
+    }
+
+    val filteredByCourse = remember(baseEntries, includePast, selectedMonth) {
+        baseEntries.mapNotNull { entry ->
+            val matchingDates = entry.dates.filter { d ->
+                val days = ContentHelpers.daysUntilIsoDate(d.iso)
+                val okTime = includePast || (days != null && days >= 0L)
+                val okMonth = selectedMonth.isBlank() || monthKeyOf(d) == selectedMonth
+                okTime && okMonth
+            }
+            if (matchingDates.isEmpty()) {
+                null
+            } else {
+                entry to matchingDates
+            }
+        }.sortedBy { (_, dates) ->
+            dates.mapNotNull { d ->
+                val days = ContentHelpers.daysUntilIsoDate(d.iso)
+                if (days != null && days >= 0L) d.iso else null
+            }.minOrNull() ?: dates.minOfOrNull { it.iso } ?: "9999-12-31"
+        }
+    }
+
+    val timelineItems = remember(filteredByCourse) {
+        filteredByCourse.flatMap { (entry, dates) ->
+            dates.map { d ->
+                TimelineExamItem(
+                    entry = entry,
+                    date = d,
+                    monthKey = monthKeyOf(d),
+                    daysUntil = ContentHelpers.daysUntilIsoDate(d.iso),
+                )
+            }
+        }.sortedWith(compareBy<TimelineExamItem> { it.date.iso }.thenBy { it.entry.course })
+    }
+
+    val timelineByMonth = remember(timelineItems) {
+        timelineItems.groupBy { it.monthKey }
+    }
+
+    val hasPastFallback = remember(baseEntries, filteredByCourse, includePast) {
+        !includePast && filteredByCourse.isEmpty() && baseEntries.any { it.dates.isNotEmpty() }
+    }
+
+    val activeAdvancedFilters = (if (selectedExamYear != "Tutti") 1 else 0) +
+        (if (regolamentoFilter != ExamRegolamentoFilter.ATTUALI) 1 else 0) +
+        (if (selectedMonth.isNotBlank()) 1 else 0) +
+        (if (includePast) 1 else 0)
+
+    val sessionContextLine = remember(calendar.sessionTitle, calendar.pdfModifiedAt) {
+        val cleanSession = calendar.sessionTitle
+            .replace(Regex("""^Calendario Esami(?:\s+Laurea\s+Triennale)?\s*[-–—:]\s*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+        listOfNotNull(
+            cleanSession.takeIf { it.isNotBlank() },
+            calendar.pdfModifiedAt.takeIf { it.isNotBlank() }?.let { "Agg. $it" },
+        ).joinToString(" · ")
+    }
+
+    if (showExamFiltersSheet) {
+        ExamFiltersBottomSheet(
+            selectedYear = selectedExamYear,
+            regolamento = regolamentoFilter,
+            selectedMonth = selectedMonth,
+            availableMonths = availableMonths,
+            includePast = includePast,
+            resultCount = if (chronologicalView) timelineItems.size else filteredByCourse.size,
+            resultIsTimeline = chronologicalView,
+            sourcePageUrl = calendar.sourcePageUrl,
+            onSelectYear = { selectedExamYear = it },
+            onSelectRegolamento = { regolamentoName = it.name },
+            onSelectMonth = { selectedMonth = it },
+            onToggleIncludePast = { includePast = it },
+            onReset = {
+                selectedExamYear = "Tutti"
+                regolamentoName = ExamRegolamentoFilter.ATTUALI.name
+                selectedMonth = ""
+                includePast = false
+            },
+            onReportCalendarError = {
+                showExamFiltersSheet = false
+                onReportCalendarError()
+            },
+            onDismiss = { showExamFiltersSheet = false },
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -123,6 +321,18 @@ fun AgendaScreen(
             title = "Agenda",
             modifier = Modifier.padding(horizontal = 20.dp),
             actions = {
+                if (tabIdx == 0) {
+                    IconButton(
+                        onClick = onReportCalendarError,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Flag,
+                            contentDescription = "Segnala errore calendario",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 val pdfLink = if (tabIdx == 0) calendar.pdfUrl.ifBlank { calendar.sourcePageUrl } else schedule.pdfUrl
                 if (pdfLink.isNotBlank()) {
                     IconButton(
@@ -146,9 +356,23 @@ fun AgendaScreen(
             onSelect = { tabIdx = it },
             modifier = Modifier.padding(horizontal = 20.dp),
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (tabIdx == 0) {
+            if (sessionContextLine.isNotBlank()) {
+                Text(
+                    text = sessionContextLine,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+
             UninaSearchPill(
                 value = examQuery,
                 onValueChange = { examQuery = it },
@@ -161,6 +385,14 @@ fun AgendaScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item {
+                    UninaFilterChip(
+                        label = if (activeAdvancedFilters > 0) "Filtri ($activeAdvancedFilters)" else "Filtri",
+                        selected = activeAdvancedFilters > 0,
+                        leadingIcon = Icons.Rounded.Tune,
+                        onClick = { showExamFiltersSheet = true },
+                    )
+                }
                 item {
                     UninaFilterChip(
                         label = "Solo ${profile.channel}",
@@ -177,56 +409,204 @@ fun AgendaScreen(
                         onClick = { onlySaved = !onlySaved },
                     )
                 }
-                items(examYearOptions) { (yrKey, yrLbl) ->
-                    val sel = selectedExamYear == yrKey
+                item {
                     UninaFilterChip(
-                        label = yrLbl,
-                        selected = sel,
-                        leadingIcon = if (sel && yrKey != "Tutti") Icons.Rounded.Check else null,
-                        onClick = { selectedExamYear = yrKey },
+                        label = "Cronologico",
+                        selected = chronologicalView,
+                        leadingIcon = if (chronologicalView) Icons.Rounded.Check else Icons.Rounded.Schedule,
+                        onClick = { chronologicalView = !chronologicalView },
                     )
+                }
+                item {
+                    val isMyYear = selectedExamYear == userYearGroup
+                    UninaFilterChip(
+                        label = "${profile.year}° anno",
+                        selected = isMyYear,
+                        leadingIcon = if (isMyYear) Icons.Rounded.Check else null,
+                        onClick = {
+                            selectedExamYear = if (isMyYear) "Tutti" else userYearGroup
+                        },
+                    )
+                }
+                if (selectedExamYear != "Tutti" && selectedExamYear != userYearGroup) {
+                    item {
+                        val yrLabel = EXAM_YEAR_OPTIONS.firstOrNull { it.first == selectedExamYear }?.second ?: selectedExamYear
+                        UninaFilterChip(
+                            label = yrLabel,
+                            selected = true,
+                            leadingIcon = Icons.Rounded.Close,
+                            onClick = { selectedExamYear = "Tutti" },
+                        )
+                    }
+                }
+                if (regolamentoFilter != ExamRegolamentoFilter.ATTUALI) {
+                    item {
+                        UninaFilterChip(
+                            label = regolamentoFilter.label,
+                            selected = true,
+                            leadingIcon = Icons.Rounded.Close,
+                            onClick = { regolamentoName = ExamRegolamentoFilter.ATTUALI.name },
+                        )
+                    }
+                }
+                if (selectedMonth.isNotBlank()) {
+                    item {
+                        UninaFilterChip(
+                            label = formatMonthShortYear(selectedMonth),
+                            selected = true,
+                            leadingIcon = Icons.Rounded.Close,
+                            onClick = { selectedMonth = "" },
+                        )
+                    }
+                }
+                if (includePast) {
+                    item {
+                        UninaFilterChip(
+                            label = "Passati inclusi",
+                            selected = true,
+                            leadingIcon = Icons.Rounded.Close,
+                            onClick = { includePast = false },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
 
-            val filtered = remember(calendar, examQuery, onlyMyChannel, onlySaved, selectedExamYear, profile) {
-                val q = examQuery.trim().lowercase()
-                calendar.entries
-                    .filter { e ->
-                        if (!ContentHelpers.isRealExamEntry(e)) return@filter false
-                        val okSaved = !onlySaved || e.id in profile.savedExamIds
-                        val okYear = selectedExamYear == "Tutti" || e.yearGroup == selectedExamYear
-                        val okChan = !onlyMyChannel || ContentHelpers.matchesChannel(e.channel, profile.channel)
-                        val okQuery = q.isBlank() ||
-                            e.course.lowercase().contains(q) ||
-                            e.aliases.lowercase().contains(q) ||
-                            e.prof.lowercase().contains(q) ||
-                            e.channel.lowercase().contains(q)
-                        okSaved && okYear && okChan && okQuery
-                    }
-                    .sortedBy { e ->
-                        e.dates.mapNotNull { d ->
-                            val days = ContentHelpers.daysUntilIsoDate(d.iso)
-                            if (days != null && days >= 0) d.iso else null
-                        }.minOrNull() ?: "9999-12-31"
-                    }
-            }
-
-            if (filtered.isEmpty()) {
+            if (filteredByCourse.isEmpty()) {
                 UninaEmptyState(
                     icon = Icons.Rounded.CalendarMonth,
-                    title = "Nessun appello trovato",
-                    subtitle = "Prova a togliere un filtro o sincronizza dalla schermata Oggi.",
+                    title = if (hasPastFallback) "Nessun appello futuro trovato" else "Nessun appello trovato",
+                    subtitle = if (hasPastFallback) {
+                        "Esistono appelli già trascorsi per questi filtri."
+                    } else {
+                        "Prova a togliere un filtro o sincronizza dalla schermata Oggi."
+                    },
                     modifier = Modifier.padding(horizontal = 20.dp),
+                    actions = if (hasPastFallback) {
+                        {
+                            UninaPillButton(
+                                text = "Mostra anche appelli passati",
+                                primary = true,
+                                onClick = { includePast = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
-            } else {
+            } else if (chronologicalView) {
+                // Vista Cronologica (Timeline raggruppata per mese)
                 LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
-                    itemsIndexed(filtered, key = { idx, e -> "${e.id}_$idx" }) { idx, entry ->
+                    timelineByMonth.forEach { (monthKey, itemsInMonth) ->
+                        item(key = "header_$monthKey") {
+                            Spacer(Modifier.height(10.dp))
+                            UninaSectionHeader(
+                                title = formatMonthFullYear(monthKey),
+                                trailing = {
+                                    Text(
+                                        text = pluralIt(itemsInMonth.size, "appello", "appelli"),
+                                        fontFamily = ArchivoFonts.body,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            )
+                        }
+                        itemsIndexed(
+                            itemsInMonth,
+                            key = { idx, item -> "tl_${monthKey}_${item.entry.id}_${item.date.iso}_$idx" },
+                        ) { idx, item ->
+                            val entry = item.entry
+                            val d = item.date
+                            val targetCourse = entry.repoCourse.ifBlank { entry.course }
+                            val isVecchio = entry.regolamento.equals("Vecchio Regolamento", ignoreCase = true)
+
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (idx > 0) UninaDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { if (targetCourse.isNotBlank()) onOpenCourse(targetCourse) }
+                                        .padding(vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    ExamDateColumn(isoDate = d.iso)
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = entry.course,
+                                            fontFamily = ArchivoFonts.body,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.5.sp,
+                                            lineHeight = 20.sp,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val subLine = listOfNotNull(
+                                            entry.prof.takeIf { it.isNotBlank() },
+                                            entry.channel.takeIf { it.isNotBlank() && !onlyMyChannel },
+                                            formatExamCountdown(item.daysUntil),
+                                        ).joinToString(" · ")
+                                        if (subLine.isNotBlank()) {
+                                            Text(
+                                                text = subLine,
+                                                fontFamily = ArchivoFonts.body,
+                                                fontSize = 13.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (isVecchio || d.isTentative) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                if (isVecchio) {
+                                                    InfoBadge(text = "Vecchio Reg.")
+                                                }
+                                                if (d.isTentative) {
+                                                    InfoBadge(
+                                                        text = "Verificare PDF",
+                                                        containerColor = ext.warn.copy(alpha = 0.16f),
+                                                        contentColor = ext.warn,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
+                                        modifier = Modifier.size(44.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.EventAvailable,
+                                            contentDescription = "Aggiungi al calendario",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Vista Per Corso
+                LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
+                    itemsIndexed(filteredByCourse, key = { idx, (e, _) -> "${e.id}_$idx" }) { idx, (entry, displayDates) ->
                         val isSaved = entry.id in profile.savedExamIds
-                        val nextDate = entry.dates.firstOrNull { (ContentHelpers.daysUntilIsoDate(it.iso) ?: -1L) >= 0L }
-                            ?: entry.dates.firstOrNull()
+                        val nextDate = displayDates.firstOrNull { (ContentHelpers.daysUntilIsoDate(it.iso) ?: -1L) >= 0L }
+                            ?: displayDates.firstOrNull()
                         val daysToNext = nextDate?.let { ContentHelpers.daysUntilIsoDate(it.iso) }
                         val targetCourse = entry.repoCourse.ifBlank { entry.course }
+                        val isVecchio = entry.regolamento.equals("Vecchio Regolamento", ignoreCase = true)
+                        val tentativeDate = displayDates.firstOrNull { it.isTentative }
 
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (idx > 0) UninaDivider()
@@ -253,18 +633,11 @@ fun AgendaScreen(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        val countdownText = when {
-                                            daysToNext == null -> null
-                                            daysToNext == 0L -> "oggi"
-                                            daysToNext == 1L -> "domani"
-                                            daysToNext > 1L -> "tra $daysToNext giorni"
-                                            else -> null
-                                        }
                                         val subLine = listOfNotNull(
                                             entry.prof.takeIf { it.isNotBlank() },
                                             if (!onlyMyChannel && entry.channel.isNotBlank()) entry.channel else null,
-                                            countdownText,
-                                        ).joinToString(", ")
+                                            formatExamCountdown(daysToNext),
+                                        ).joinToString(" · ")
                                         if (subLine.isNotBlank()) {
                                             Text(
                                                 text = subLine,
@@ -274,6 +647,10 @@ fun AgendaScreen(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                        }
+                                        if (isVecchio) {
+                                            Spacer(Modifier.height(2.dp))
+                                            InfoBadge(text = "Vecchio Reg.")
                                         }
                                     }
                                     IconButton(
@@ -288,10 +665,24 @@ fun AgendaScreen(
                                     }
                                 }
 
-                                val displayDates = entry.dates
-                                    .filter { (ContentHelpers.daysUntilIsoDate(it.iso) ?: -1L) >= 0L }
-                                    .ifEmpty { entry.dates }
-                                if (displayDates.isNotEmpty()) {
+                                if (entry.note.isNotBlank()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = entry.note,
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 19.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 60.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(ext.tile)
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
+
+                                if (displayDates.isNotEmpty() || entry.email.isNotBlank()) {
                                     Spacer(Modifier.height(12.dp))
                                     FlowRow(
                                         modifier = Modifier.padding(start = 60.dp),
@@ -299,13 +690,41 @@ fun AgendaScreen(
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         displayDates.forEach { d ->
+                                            val lbl = if (d.isTentative) {
+                                                "${formatIsoDayMonthShort(d.iso)} ⚠"
+                                            } else {
+                                                formatIsoDayMonthShort(d.iso)
+                                            }
                                             UninaActionPill(
-                                                text = formatIsoDayMonthShort(d.iso),
+                                                text = lbl,
                                                 icon = Icons.Rounded.EventAvailable,
                                                 onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
                                             )
                                         }
+                                        if (entry.email.isNotBlank()) {
+                                            UninaActionPill(
+                                                text = "Email",
+                                                icon = Icons.Rounded.Email,
+                                                onClick = {
+                                                    SystemIntents.openEmail(context, entry.email, entry.course, entry.prof)
+                                                },
+                                            )
+                                        }
                                     }
+                                }
+
+                                if (tentativeDate != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = tentativeDate.warning.ifBlank {
+                                            "Data da verificare sul PDF ufficiale DIETI"
+                                        },
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        color = ext.warn,
+                                        modifier = Modifier.padding(start = 60.dp),
+                                    )
                                 }
                             }
                         }
@@ -427,6 +846,178 @@ fun AgendaScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun ExamFiltersBottomSheet(
+    selectedYear: String,
+    regolamento: ExamRegolamentoFilter,
+    selectedMonth: String,
+    availableMonths: List<Pair<String, Int>>,
+    includePast: Boolean,
+    resultCount: Int,
+    resultIsTimeline: Boolean,
+    sourcePageUrl: String,
+    onSelectYear: (String) -> Unit,
+    onSelectRegolamento: (ExamRegolamentoFilter) -> Unit,
+    onSelectMonth: (String) -> Unit,
+    onToggleIncludePast: (Boolean) -> Unit,
+    onReset: () -> Unit,
+    onReportCalendarError: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text(
+                text = "Filtri esami",
+                fontFamily = ArchivoFonts.displayWide,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+
+            // Anno
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Anno",
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EXAM_YEAR_OPTIONS.forEach { (key, lbl) ->
+                        UninaFilterChip(
+                            label = lbl,
+                            selected = selectedYear == key,
+                            onClick = { onSelectYear(key) },
+                        )
+                    }
+                }
+            }
+
+            // Regolamento
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Regolamento",
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExamRegolamentoFilter.entries.forEach { opt ->
+                        UninaFilterChip(
+                            label = opt.label,
+                            selected = regolamento == opt,
+                            onClick = { onSelectRegolamento(opt) },
+                        )
+                    }
+                }
+            }
+
+            // Mese
+            if (availableMonths.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Mese",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        UninaFilterChip(
+                            label = "Tutti i mesi",
+                            selected = selectedMonth.isBlank(),
+                            onClick = { onSelectMonth("") },
+                        )
+                        availableMonths.forEach { (mk, count) ->
+                            UninaFilterChip(
+                                label = "${formatMonthShortYear(mk)} ($count)",
+                                selected = selectedMonth == mk,
+                                onClick = { onSelectMonth(if (selectedMonth == mk) "" else mk) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Passati
+            UninaSwitchRow(
+                title = "Includi appelli passati",
+                subtitle = "Mostra anche le date già trascorse",
+                checked = includePast,
+                onCheckedChange = onToggleIncludePast,
+                showTopDivider = true,
+            )
+
+            // Azioni DIETI
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (sourcePageUrl.isNotBlank()) {
+                    UninaActionPill(
+                        text = "Pagina DIETI",
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { SystemIntents.openCustomTab(context, sourcePageUrl) },
+                    )
+                }
+                UninaActionPill(
+                    text = "Segnala errore calendario",
+                    icon = Icons.Rounded.Flag,
+                    onClick = onReportCalendarError,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                UninaPillButton(
+                    text = "Azzera",
+                    onClick = onReset,
+                    modifier = Modifier.weight(1f),
+                )
+                val ctaLabel = if (resultIsTimeline) {
+                    "Mostra ${pluralIt(resultCount, "appello", "appelli")}"
+                } else {
+                    "Mostra ${pluralIt(resultCount, "corso", "corsi")}"
+                }
+                UninaPillButton(
+                    text = ctaLabel,
+                    primary = true,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1.4f),
+                )
             }
         }
     }

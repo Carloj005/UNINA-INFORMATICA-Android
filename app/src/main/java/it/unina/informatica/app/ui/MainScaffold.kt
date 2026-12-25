@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,6 +50,7 @@ import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.remote.IssuePreset
 import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.ui.screens.AgendaScreen
+import it.unina.informatica.app.ui.screens.ArchiveFilterRequest
 import it.unina.informatica.app.ui.screens.ArchiveScreen
 import it.unina.informatica.app.ui.screens.CampusMapsScreen
 import it.unina.informatica.app.ui.screens.CareerScreen
@@ -113,11 +115,26 @@ fun MainAppHost(vm: AppStateViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
     var agendaInitialTab by rememberSaveable { mutableIntStateOf(0) }
+    var pendingArchiveFilter by remember { mutableStateOf<ArchiveFilterRequest?>(null) }
     val overlayStack by vm.overlayStack.collectAsState()
 
     fun pushOverlay(route: OverlayRoute) = vm.pushOverlay(route)
     fun replaceTopOverlay(route: OverlayRoute) = vm.replaceTopOverlay(route)
     fun popOverlay() = vm.popOverlay()
+    fun openArchiveFiltered(req: ArchiveFilterRequest) {
+        vm.clearOverlays()
+        pendingArchiveFilter = req
+        currentTabIdx = MainTab.ARCHIVE.ordinal
+    }
+    fun openCalendarReport() {
+        vm.resetIssueSubmitState()
+        pushOverlay(
+            OverlayRoute.Community(
+                title = "[Calendario] ",
+                presetId = IssuePreset.PORTAL_ERROR.id,
+            )
+        )
+    }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -296,6 +313,11 @@ fun MainAppHost(vm: AppStateViewModel) {
                             agendaInitialTab = 1
                             currentTabIdx = MainTab.AGENDA.ordinal
                         },
+                        onOpenArchive = {
+                            vm.clearOverlays()
+                            currentTabIdx = MainTab.ARCHIVE.ordinal
+                        },
+                        onOpenArchiveFiltered = ::openArchiveFiltered,
                         onOpenRoomOnMap = { roomId -> pushOverlay(OverlayRoute.Maps(roomId)) },
                         onOpenStatus = { pushOverlay(OverlayRoute.Status) },
                         onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
@@ -308,6 +330,8 @@ fun MainAppHost(vm: AppStateViewModel) {
                         fullTextResults = fullTextResults,
                         offlineFiles = offlineFiles,
                         favorites = favorites,
+                        incomingFilter = pendingArchiveFilter,
+                        onConsumeIncomingFilter = { pendingArchiveFilter = null },
                         onSearch = vm::runSearch,
                         onOpenFile = { f, pg -> pushOverlay(OverlayRoute.FileViewer(f, pg)) },
                         onToggleFavorite = vm::toggleFavorite,
@@ -330,11 +354,13 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onOpenRoomOnMap = { roomId -> pushOverlay(OverlayRoute.Maps(roomId)) },
                         onOpenCourse = openCourseByName,
                         onOpenSettings = { pushOverlay(OverlayRoute.Settings) },
+                        onReportCalendarError = ::openCalendarReport,
                     )
 
                     MainTab.HUB -> HubScreen(
                         profile = profile,
                         courses = catalog.courses,
+                        allFiles = allFiles,
                         examRecords = examRecords,
                         graduationRules = graduationRules,
                         careerSummary = careerSummary,
@@ -345,6 +371,10 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onOpenMaps = { pushOverlay(OverlayRoute.Maps()) },
                         onOpenPomodoro = { pushOverlay(OverlayRoute.Pomodoro) },
                         onOpenFlashcards = { f -> pushOverlay(OverlayRoute.Flashcards(f)) },
+                        onOpenFile = { f -> pushOverlay(OverlayRoute.FileViewer(f)) },
+                        onOpenArchiveInfoGenerali = {
+                            openArchiveFiltered(ArchiveFilterRequest(cat = "info-generali"))
+                        },
                         onOpenCommunity = {
                             vm.resetIssueSubmitState()
                             pushOverlay(OverlayRoute.Community(presetId = IssuePreset.SHARE_MATERIAL.id))
@@ -387,9 +417,11 @@ fun MainAppHost(vm: AppStateViewModel) {
                             isPinned = currentOverlay.course.name in profile.pinnedCourses,
                             completedChecklist = completedChecklist,
                             offlinePaths = offlinePaths,
+                            favorites = favorites,
                             onBack = ::popOverlay,
                             onTogglePin = { vm.togglePinnedCourse(currentOverlay.course.name) },
                             onToggleChecklist = { path -> vm.toggleChecklist(path, currentOverlay.course.name) },
+                            onToggleFavorite = vm::toggleFavorite,
                             onOpenFile = { f -> pushOverlay(OverlayRoute.FileViewer(f)) },
                             onOpenFlashcards = { f -> pushOverlay(OverlayRoute.Flashcards(f)) },
                             onStartPomodoroForCourse = { cName ->
@@ -407,6 +439,16 @@ fun MainAppHost(vm: AppStateViewModel) {
                                     )
                                 )
                             },
+                            onOpenReportTeams = { profName ->
+                                vm.resetIssueSubmitState()
+                                pushOverlay(
+                                    OverlayRoute.Community(
+                                        presetId = IssuePreset.TEAMS_CODE.id,
+                                        prefillCourse = currentOverlay.course.name,
+                                        prefillProf = profName,
+                                    )
+                                )
+                            },
                         )
                     }
 
@@ -415,8 +457,10 @@ fun MainAppHost(vm: AppStateViewModel) {
                             file = currentOverlay.file,
                             initialPage = currentOverlay.initialPage,
                             pdfDarkMode = profile.pdfDarkMode,
+                            isFavorite = currentOverlay.file.urlPath in favorites,
                             repo = vm.repo,
                             onTogglePdfDarkMode = { vm.setPdfDarkMode(it) },
+                            onToggleFavorite = { vm.toggleFavorite(currentOverlay.file.urlPath) },
                             onSwitchFile = { other -> replaceTopOverlay(OverlayRoute.FileViewer(other, null)) },
                             onBack = ::popOverlay,
                         )
@@ -504,6 +548,8 @@ fun MainAppHost(vm: AppStateViewModel) {
                             prefillTitle = currentOverlay.title,
                             prefillBody = currentOverlay.body,
                             prefillCourse = currentOverlay.prefillCourse,
+                            prefillProf = currentOverlay.prefillProf,
+                            prefillCategory = currentOverlay.prefillCategory,
                             initialAttachmentUri = currentOverlay.initialAttachmentUri,
                             onSubmitIssue = { draft, attachments ->
                                 vm.submitIssueWithAttachments(context, draft, attachments)
@@ -520,6 +566,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                         ServicesStatusScreen(
                             status = dietiStatus,
                             onRefresh = { vm.refreshAll(force = true) },
+                            onReportCalendarError = ::openCalendarReport,
                             onBack = ::popOverlay,
                         )
                     }
