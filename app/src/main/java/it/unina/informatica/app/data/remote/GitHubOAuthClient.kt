@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -87,18 +88,7 @@ class GitHubOAuthClient(
             .build()
         client.newCall(req).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
-            val obj = json.parseToJsonElement(raw).jsonObject
-            val token = obj["access_token"]?.jsonPrimitive?.content
-            if (!token.isNullOrBlank()) return@withContext PollResult.Authorized(token)
-            return@withContext when (val err = obj["error"]?.jsonPrimitive?.content) {
-                "authorization_pending" -> PollResult.Pending
-                "slow_down" -> PollResult.SlowDown(
-                    (obj["interval"]?.jsonPrimitive?.content?.toIntOrNull() ?: 10).coerceAtLeast(10)
-                )
-                "expired_token" -> PollResult.Error("Codice scaduto: riprova la procedura.")
-                "access_denied" -> PollResult.Error("Autorizzazione annullata dall'utente.")
-                else -> PollResult.Error(obj["error_description"]?.jsonPrimitive?.content ?: (err ?: "Errore OAuth"))
-            }
+            return@withContext parsePollResponse(resp.code, raw, json)
         }
     }
 
@@ -208,6 +198,7 @@ class GitHubOAuthClient(
 
     /**
      * Scarica il contenuto del file backup dal Gist indicato. Ritorna `null` solo su HTTP 404.
+     * Supporta file troncati scaricando da `raw_url` SOLO se l'host è `https://gist.githubusercontent.com`.
      */
     private fun fetchGistBackupContent(token: String, gistId: String): String? {
         val req = githubApiRequest("https://api.github.com/gists/$gistId", token)
@@ -221,13 +212,37 @@ class GitHubOAuthClient(
             val files = root["files"]?.jsonObject ?: throw IOException("Gist privo di file")
             val fileObj = files[BACKUP_FILENAME]?.jsonObject
                 ?: throw IOException("File $BACKUP_FILENAME non trovato nel Gist")
-            return fileObj["content"]?.jsonPrimitive?.content
-                ?: throw IOException("Contenuto backup vuoto")
+            val isTruncated = fileObj["truncated"]?.jsonPrimitive?.content?.equals("true", ignoreCase = true) == true
+            val inlineContent = fileObj["content"]?.jsonPrimitive?.content
+            if (!isTruncated && !inlineContent.isNullOrBlank()) {
+                return inlineContent
+            }
+            val rawUrl = fileObj["raw_url"]?.jsonPrimitive?.content.orEmpty()
+            if (rawUrl.isBlank()) {
+                return inlineContent?.takeIf { it.isNotBlank() }
+                    ?: throw IOException("Contenuto backup vuoto")
+            }
+            if (!isTrustedGistRawUrl(rawUrl)) {
+                throw IOException("URL raw Gist non attendibile.")
+            }
+            val rawReq = Request.Builder()
+                .url(rawUrl)
+                .header("Authorization", "Bearer $token")
+                .header("User-Agent", UninaApiClient.USER_AGENT)
+                .get()
+                .build()
+            client.newCall(rawReq).execute().use { rawResp ->
+                if (!rawResp.isSuccessful) {
+                    throw IOException("Download raw Gist fallito (HTTP ${rawResp.code})")
+                }
+                return rawResp.body?.string()?.takeIf { it.isNotBlank() }
+                    ?: throw IOException("Contenuto backup vuoto")
+            }
         }
     }
 
     private fun findExistingBackupGistId(token: String): String {
-        val req = githubApiRequest("https://api.github.com/gists?per_page=30", token)
+        val req = githubApiRequest("https://api.github.com/gists?per_page=100", token)
             .get()
             .build()
         client.newCall(req).execute().use { resp ->
@@ -258,5 +273,38 @@ class GitHubOAuthClient(
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private const val BACKUP_FILENAME = "unina_informatica_backup.json"
         private const val GITHUB_API_VERSION = "2022-11-28"
+
+        fun isTrustedGistRawUrl(url: String): Boolean {
+            val parsed = url.trim().toHttpUrlOrNull() ?: return false
+            return parsed.scheme == "https" && parsed.host == "gist.githubusercontent.com"
+        }
+
+        fun parsePollResponse(httpCode: Int, rawBody: String, json: Json): PollResult {
+            val obj = runCatching { json.parseToJsonElement(rawBody).jsonObject }.getOrNull()
+            if (obj == null) {
+                return if (httpCode >= 500) {
+                    PollResult.Pending
+                } else {
+                    PollResult.Error("Risposta non valida da GitHub (HTTP $httpCode)")
+                }
+            }
+            val token = obj["access_token"]?.jsonPrimitive?.content
+            if (!token.isNullOrBlank()) return PollResult.Authorized(token)
+            return when (val err = obj["error"]?.jsonPrimitive?.content) {
+                "authorization_pending" -> PollResult.Pending
+                "slow_down" -> PollResult.SlowDown(
+                    (obj["interval"]?.jsonPrimitive?.content?.toIntOrNull() ?: 10).coerceAtLeast(10)
+                )
+                "expired_token" -> PollResult.Error("Codice scaduto: riprova la procedura.")
+                "access_denied" -> PollResult.Error("Autorizzazione annullata dall'utente.")
+                else -> {
+                    if (httpCode >= 500) {
+                        PollResult.Pending
+                    } else {
+                        PollResult.Error(obj["error_description"]?.jsonPrimitive?.content ?: (err ?: "Errore OAuth"))
+                    }
+                }
+            }
+        }
     }
 }

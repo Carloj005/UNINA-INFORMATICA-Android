@@ -4,6 +4,7 @@ import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.model.GraduationRulesPayload
 import it.unina.informatica.app.data.model.GraduationTimeline
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -292,6 +293,44 @@ object CareerCalculator {
             GraduationTimeline.WITHIN_4_YEARS -> rules.speedBonus.within4Years
             GraduationTimeline.BEYOND_4_YEARS -> rules.speedBonus.beyond4Years
         }
+
+    /**
+     * Genera un prospetto testuale ordinato del libretto pronto per la condivisione/copia.
+     * Restituisce stringa vuota se non ci sono esami registrati.
+     */
+    fun buildCareerSummaryText(
+        exams: List<ExamRecordBackup>,
+        summary: CareerSummary,
+        rules: GraduationRulesPayload = GraduationRulesPayload(),
+        timeline: GraduationTimeline = GraduationTimeline.WITHIN_3_YEARS,
+    ): String {
+        if (exams.isEmpty()) return ""
+        val fmt2: (Double) -> String = { String.format(Locale.ITALIAN, "%.2f", it) }
+        val timelineLabel = when (timeline) {
+            GraduationTimeline.WITHIN_3_YEARS -> "in 3 anni"
+            GraduationTimeline.WITHIN_4_YEARS -> "in 4 anni"
+            GraduationTimeline.BEYOND_4_YEARS -> "oltre 4 anni"
+        }
+        return buildString {
+            appendLine("Libretto UNINA Informatica")
+            appendLine("Esami superati: ${summary.passedExamsCount}")
+            appendLine("CFU: ${summary.totalPassedCfu} / ${rules.totalCfuRequired}")
+            appendLine("Media ponderata: ${fmt2(summary.weightedAverage30)} / 30 (aritmetica: ${fmt2(summary.arithmeticAverage30)})")
+            if (summary.laudeCount > 0) {
+                appendLine("Lodi: ${summary.laudeCount}")
+            }
+            if (exams.size >= MIN_EXAMS_FOR_PROJECTION) {
+                val lodeSuffix = if (summary.lodeEligible) " e lode" else ""
+                appendLine("Stima voto di laurea ($timelineLabel, comm. +${summary.commissionPoints}): ${summary.projectedFinalScore}/110$lodeSuffix")
+            }
+            appendLine()
+            appendLine("Elenco esami:")
+            exams.sortedBy { it.courseName.lowercase(Locale.ITALIAN) }.forEach { ex ->
+                val datePart = ex.dateIso.trim().takeIf { it.isNotBlank() }?.let { " [$it]" }.orEmpty()
+                appendLine("- ${ex.courseName} (${ex.cfu} CFU): ${formatGradeShort(ex.grade)}$datePart")
+            }
+        }.trimEnd()
+    }
 
     internal fun normalizeName(s: String): String = s.lowercase()
         .replace("à", "a").replace("è", "e").replace("é", "e")

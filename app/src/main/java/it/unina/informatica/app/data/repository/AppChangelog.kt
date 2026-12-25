@@ -18,6 +18,33 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10206 to ReleaseChangelog(
+            versionCode = 10206,
+            versionName = "1.2.6-beta",
+            subtitle = "Ricerca nei PDF precisa, pulizia lettura, riepilogo libretto condivisibile e backup più sicuro",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Ricerca dentro i PDF esatta",
+                    detail = "I risultati in Archivio → Dentro i PDF mostrano il numero di pagina corretto, aprono subito quella pagina e puliscono i caratteri sporchi dei PDF matematici.",
+                ),
+                ChangelogHighlight(
+                    title = "Continua a leggere più ordinato",
+                    detail = "Rimuovi singole voci con la X oppure svuota l'elenco con Pulisci direttamente dalla schermata Oggi.",
+                ),
+                ChangelogHighlight(
+                    title = "Condividi il riepilogo del libretto",
+                    detail = "Copia o condividi in un tap esami superati, CFU, media ponderata e stima del voto di laurea dalla barra di Carriera.",
+                ),
+                ChangelogHighlight(
+                    title = "Backup GitHub più affidabile",
+                    detail = "Supporto completo ai backup Gist più grandi con verifica sicura dell'host e migliore tenuta su errori temporanei di rete.",
+                ),
+                ChangelogHighlight(
+                    title = "Archivio offline atomico e data compatta",
+                    detail = "Indicizzazione offline protetta da righe orfane durante le eliminazioni e data sempre leggibile senza tagli sugli schermi compatti.",
+                ),
+            ),
+        ),
         10205 to ReleaseChangelog(
             versionCode = 10205,
             versionName = "1.2.5-beta",

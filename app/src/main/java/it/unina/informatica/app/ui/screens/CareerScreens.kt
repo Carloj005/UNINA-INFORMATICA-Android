@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -90,6 +92,7 @@ import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.CourseCfuBadge
 import it.unina.informatica.app.ui.components.HeroTranslucentButton
 import it.unina.informatica.app.ui.components.PillSegmentedControl
+import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.ui.components.UninaDivider
 import it.unina.informatica.app.ui.components.UninaFilterChip
 import it.unina.informatica.app.ui.components.UninaPillButton
@@ -159,6 +162,7 @@ fun CareerScreen(
     onOpenExamPath: (CourseDto) -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     var tabIdx by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
 
     var timelineName by rememberSaveable { mutableStateOf(GraduationTimeline.WITHIN_3_YEARS.name) }
@@ -173,6 +177,9 @@ fun CareerScreen(
 
     val backups = remember(examRecords) {
         examRecords.map { ExamRecordBackup(it.courseName, it.cfu, it.grade, it.dateIso, it.isElective) }
+    }
+    val careerShareSummary = remember(backups, rules, timeline, commissionPts) {
+        CareerCalculator.calculate(backups, rules, timeline, commissionPts)
     }
     val recordsByNorm = remember(examRecords) {
         examRecords.associateBy { CareerCalculator.normalizeName(it.courseName) }
@@ -190,7 +197,34 @@ fun CareerScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        UninaSubBar(title = "Carriera", onBack = onBack)
+        UninaSubBar(
+            title = "Carriera",
+            onBack = onBack,
+            actions = {
+                if (examRecords.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            val summaryText = CareerCalculator.buildCareerSummaryText(
+                                exams = backups,
+                                summary = careerShareSummary,
+                                rules = rules,
+                                timeline = timeline,
+                            )
+                            if (summaryText.isNotBlank()) {
+                                SystemIntents.shareText(context, "Libretto UNINA Informatica", summaryText)
+                            }
+                        },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Share,
+                            contentDescription = "Condividi riepilogo libretto",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+        )
 
         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
             PillSegmentedControl(

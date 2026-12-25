@@ -183,4 +183,36 @@ class CareerCalculatorTest {
             byName.getValue("Corso Alias Test").prerequisites,
         )
     }
+
+    @Test
+    fun buildsCareerSummaryTextForFewAndProjectedExamsWithLaude() {
+        val rules = GraduationRulesPayload()
+        assertEquals("", CareerCalculator.buildCareerSummaryText(emptyList(), CareerCalculator.calculate(emptyList(), rules), rules))
+
+        // < 3 esami: nessuna stima voto di laurea
+        val twoExams = listOf(
+            ExamRecordBackup("Programmazione 1", cfu = 12, grade = 28, dateIso = "2026-02-10"),
+            ExamRecordBackup("Algebra", cfu = 6, grade = 27),
+        )
+        val sumTwo = CareerCalculator.calculate(twoExams, rules)
+        val txtTwo = CareerCalculator.buildCareerSummaryText(twoExams, sumTwo, rules)
+        assertTrue(txtTwo.contains("Esami superati: 2"))
+        assertTrue(txtTwo.contains("CFU: 18 / 180"))
+        assertFalse(txtTwo.contains("Stima voto di laurea"))
+        assertTrue(txtTwo.contains("- Algebra (6 CFU): 27"))
+        assertTrue(txtTwo.contains("- Programmazione 1 (12 CFU): 28 [2026-02-10]"))
+
+        // >= 3 esami con lode: include Lodi e proiezione 110/110 e lode
+        val threeExams = listOf(
+            ExamRecordBackup("Programmazione 1", cfu = 12, grade = 31),
+            ExamRecordBackup("Analisi Matematica 1", cfu = 9, grade = 30),
+            ExamRecordBackup("Architettura degli Elaboratori", cfu = 9, grade = 29),
+        )
+        val sumThree = CareerCalculator.calculate(threeExams, rules, GraduationTimeline.WITHIN_3_YEARS, commissionPoints = 4)
+        val txtThree = CareerCalculator.buildCareerSummaryText(threeExams, sumThree, rules, GraduationTimeline.WITHIN_3_YEARS)
+        assertTrue(txtThree.contains("Esami superati: 3"))
+        assertTrue(txtThree.contains("Lodi: 1"))
+        assertTrue(txtThree.contains("Stima voto di laurea (in 3 anni, comm. +4): 110/110 e lode"))
+        assertTrue(txtThree.contains("- Programmazione 1 (12 CFU): 30L"))
+    }
 }
