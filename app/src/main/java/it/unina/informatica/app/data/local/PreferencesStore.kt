@@ -11,11 +11,13 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import it.unina.informatica.app.data.model.ThemeMode
 import it.unina.informatica.app.data.model.UserProfile
+import it.unina.informatica.app.data.repository.ContentHelpers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import java.time.LocalDate
 
 private val Context.dataStore by preferencesDataStore(
     name = "unina_prefs",
@@ -125,6 +127,19 @@ class PreferencesStore(private val context: Context) {
         context.dataStore.edit { prefs ->
             val current = prefs[Keys.NOTIFIED_EXAM_KEYS] ?: emptySet()
             prefs[Keys.NOTIFIED_EXAM_KEYS] = (current + key).toList().takeLast(120).toSet()
+        }
+    }
+
+    suspend fun pruneNotifiedExamKeys(
+        today: LocalDate = LocalDate.now(),
+        retentionDays: Long = 30L,
+    ) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.NOTIFIED_EXAM_KEYS] ?: return@edit
+            val pruned = ContentHelpers.pruneExpiredNotifiedExamKeys(current, today, retentionDays)
+            if (pruned.size != current.size) {
+                prefs[Keys.NOTIFIED_EXAM_KEYS] = pruned
+            }
         }
     }
 }

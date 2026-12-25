@@ -16,12 +16,21 @@ class SyncAndNotifyWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
+    private suspend fun refreshWidgets() {
+        runCatching { NextExamGlanceWidget().updateAll(applicationContext) }
+        runCatching { TodayScheduleGlanceWidget().updateAll(applicationContext) }
+    }
+
     override suspend fun doWork(): Result {
         val app = applicationContext as? UninaApp ?: return Result.success()
         val repo = app.container.repository
         val profile = repo.prefs.getProfile()
 
+        runCatching { repo.prefs.pruneNotifiedExamKeys() }
+
         val diff = runCatching { repo.syncAll(force = false) }.getOrElse {
+            // Aggiorna comunque i widget dalla cache locale (es. dopo mezzanotte o offline)
+            refreshWidgets()
             return Result.retry()
         }
 
@@ -120,8 +129,7 @@ class SyncAndNotifyWorker(
         }
 
         // Aggiorna widget Home
-        runCatching { NextExamGlanceWidget().updateAll(applicationContext) }
-        runCatching { TodayScheduleGlanceWidget().updateAll(applicationContext) }
+        refreshWidgets()
 
         return Result.success()
     }

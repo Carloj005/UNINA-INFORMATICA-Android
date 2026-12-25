@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,7 @@ import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.UninaRepository
 import it.unina.informatica.app.ui.PomodoroState
 import it.unina.informatica.app.ui.components.HeroTranslucentButton
+import it.unina.informatica.app.ui.components.PillSegmentedControl
 import it.unina.informatica.app.ui.components.UninaDivider
 import it.unina.informatica.app.ui.components.UninaEmptyState
 import it.unina.informatica.app.ui.components.UninaFilterChip
@@ -521,12 +523,14 @@ fun PomodoroScreen(
     pinnedCourses: Set<String> = emptySet(),
     sessions: List<StudySessionEntity>,
     onSelectCourse: (String) -> Unit,
+    onSetMode: (Boolean) -> Unit = {},
     onSetDuration: (Int) -> Unit,
     onToggle: () -> Unit,
     onReset: () -> Unit,
     onBack: () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
+    val ext = LocalDesignColors.current
     var showAllCourses by rememberSaveable { mutableStateOf(false) }
 
     val weekCutoff = remember { System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000 }
@@ -562,6 +566,14 @@ fun PomodoroScreen(
     val secs = state.remainingSeconds % 60
     val progress = 1f - (state.remainingSeconds.toFloat() / (state.targetMinutes * 60).coerceAtLeast(1))
     val activeTone = CoursePalette.toneFor(state.courseName)
+    val heroFill = if (state.isBreak) ext.deep else activeTone.fill
+    val heroOnFill = if (state.isBreak) Color.White else activeTone.onFill
+    val heroTitle = if (state.isBreak) {
+        if (state.targetMinutes <= 5) "Pausa breve" else "Pausa"
+    } else {
+        state.courseName
+    }
+    val durationPresets = if (state.isBreak) listOf(5, 10, 15) else listOf(25, 45, 50, 60)
 
     Column(
         modifier = Modifier
@@ -574,14 +586,25 @@ fun PomodoroScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 4.dp, bottom = 44.dp),
         ) {
-            // Card Hero Timer gigante colorata del corso (.timer)
+            // Switch Studio / Pausa
+            item {
+                PillSegmentedControl(
+                    options = listOf("Studio", "Pausa"),
+                    selectedIndex = if (state.isBreak) 1 else 0,
+                    onSelect = { onSetMode(it == 1) },
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                Spacer(Modifier.height(14.dp))
+            }
+
+            // Card Hero Timer gigante colorata del corso (o calma in Pausa)
             item {
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
                         .clip(RoundedCornerShape(32.dp))
-                        .background(activeTone.fill)
+                        .background(heroFill)
                         .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 20.dp),
                 ) {
                     val timerSize = when {
@@ -594,11 +617,11 @@ fun PomodoroScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = state.courseName,
+                            text = heroTitle,
                             fontFamily = ArchivoFonts.body,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 17.sp,
-                            color = activeTone.onFill,
+                            color = heroOnFill,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -609,7 +632,7 @@ fun PomodoroScreen(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = timerSize,
                             lineHeight = timerSize * 0.88f,
-                            color = activeTone.onFill,
+                            color = heroOnFill,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             maxLines = 1,
                             softWrap = false,
@@ -621,14 +644,14 @@ fun PomodoroScreen(
                                     .fillMaxWidth()
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(activeTone.onFill.copy(alpha = 0.25f)),
+                                    .background(heroOnFill.copy(alpha = 0.25f)),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(progress.coerceIn(0f, 1f))
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(activeTone.onFill),
+                                        .background(heroOnFill),
                                 )
                             }
                         }
@@ -640,14 +663,14 @@ fun PomodoroScreen(
                             HeroTranslucentButton(
                                 text = if (state.isRunning) "Pausa" else "Avvia",
                                 icon = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                onFill = activeTone.onFill,
+                                onFill = heroOnFill,
                                 onClick = onToggle,
                                 modifier = Modifier.weight(1f),
                             )
                             HeroTranslucentButton(
                                 text = "Azzera",
                                 icon = Icons.Rounded.Replay,
-                                onFill = activeTone.onFill,
+                                onFill = heroOnFill,
                                 onClick = onReset,
                                 modifier = Modifier.weight(1f),
                             )
@@ -656,14 +679,14 @@ fun PomodoroScreen(
                 }
             }
 
-            // Durate (25 / 45 / 50 / 60 min)
+            // Durate (Studio: 25/45/50/60 min — Pausa: 5/10/15 min)
             item {
                 Spacer(Modifier.height(18.dp))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(listOf(25, 45, 50, 60)) { m ->
+                    items(durationPresets) { m ->
                         UninaFilterChip(
                             label = "$m min",
                             selected = state.targetMinutes == m,
@@ -673,60 +696,62 @@ fun PomodoroScreen(
                 }
             }
 
-            // "Cosa studi" — righe borderless con quadratino colorato + spunta
-            item {
-                Spacer(Modifier.height(28.dp))
-                UninaSectionHeader(title = "Cosa studi", modifier = Modifier.padding(horizontal = 20.dp))
-            }
-            itemsIndexed(visibleCourseNames, key = { _, name -> "pom_$name" }) { idx, name ->
-                val tone = CoursePalette.toneFor(name)
-                val selected = state.courseName == name
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                    if (idx > 0) UninaDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable { onSelectCourse(name) }
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Box(
+            // "Cosa studi" — visibile solo in modalità Studio
+            if (!state.isBreak) {
+                item {
+                    Spacer(Modifier.height(28.dp))
+                    UninaSectionHeader(title = "Cosa studi", modifier = Modifier.padding(horizontal = 20.dp))
+                }
+                itemsIndexed(visibleCourseNames, key = { _, name -> "pom_$name" }) { idx, name ->
+                    val tone = CoursePalette.toneFor(name)
+                    val selected = state.courseName == name
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        if (idx > 0) UninaDivider()
+                        Row(
                             modifier = Modifier
-                                .size(18.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(tone.ink(isDark)),
-                        )
-                        Text(
-                            text = name,
-                            fontFamily = ArchivoFonts.body,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.5.sp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (selected) {
-                            Icon(
-                                Icons.Rounded.Check,
-                                contentDescription = "Selezionato",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable { onSelectCourse(name) }
+                                .padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(tone.ink(isDark)),
                             )
+                            Text(
+                                text = name,
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "Selezionato",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
                 }
-            }
-            if (orderedCourseNames.size > 5) {
-                item {
-                    Spacer(Modifier.height(6.dp))
-                    UninaPillButton(
-                        text = if (showAllCourses) "Mostrane meno" else "Tutti i corsi (${orderedCourseNames.size})",
-                        onClick = { showAllCourses = !showAllCourses },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    )
+                if (orderedCourseNames.size > 5) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        UninaPillButton(
+                            text = if (showAllCourses) "Mostrane meno" else "Tutti i corsi (${orderedCourseNames.size})",
+                            onClick = { showAllCourses = !showAllCourses },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        )
+                    }
                 }
             }
 

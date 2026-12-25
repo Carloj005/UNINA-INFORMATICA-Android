@@ -709,4 +709,75 @@ class ContentHelpersTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun prunesOnlyExpiredNotifiedExamKeysOlderThanRetention() {
+        val today = LocalDate.of(2026, 6, 15)
+        val keys = setOf(
+            "cal-1:2026-05-01:7d", // 45 giorni fa -> rimossa
+            "cal-2:2026-05-16:1d", // esattamente 30 giorni fa -> mantenuta
+            "cal-3:2026-06-14:0d", // ieri -> mantenuta
+            "cal-4:2026-07-01:7d", // futura -> mantenuta
+            "custom-legacy-key",   // formato senza data -> mantenuta senza crash
+        )
+        val pruned = ContentHelpers.pruneExpiredNotifiedExamKeys(keys, today = today, retentionDays = 30L)
+        assertFalse("cal-1:2026-05-01:7d" in pruned)
+        assertTrue("cal-2:2026-05-16:1d" in pruned)
+        assertTrue("cal-3:2026-06-14:0d" in pruned)
+        assertTrue("cal-4:2026-07-01:7d" in pruned)
+        assertTrue("custom-legacy-key" in pruned)
+        assertTrue(ContentHelpers.pruneExpiredNotifiedExamKeys(emptySet(), today).isEmpty())
+    }
+
+    @Test
+    fun buildsValidRfc5545IcsForFutureSavedExamsWithValarm() {
+        val today = LocalDate.of(2026, 6, 10)
+        val entries = listOf(
+            ExamCalendarEntryDto(
+                id = "cal-ret-1",
+                course = "Reti di Calcolatori",
+                prof = "Prof. Romano",
+                email = "romano@unina.it",
+                channel = "FG1",
+                note = "Scritto e orale",
+                dates = listOf(
+                    ExamDateDto(iso = "2026-06-05", display = "05/06/2026"), // passata -> esclusa
+                    ExamDateDto(iso = "2026-06-22", display = "22/06/2026"), // futura -> inclusa
+                    ExamDateDto(iso = "2026-07-10", display = "10/07/2026"), // futura -> inclusa
+                ),
+            ),
+            ExamCalendarEntryDto(
+                id = "cal-other-2",
+                course = "Sistemi Operativi",
+                prof = "Prof. Finzi",
+                channel = "FG2",
+                dates = listOf(ExamDateDto(iso = "2026-06-25", display = "25/06/2026")),
+            ),
+        )
+
+        // Nessun esame salvato -> stringa vuota
+        assertEquals("", ContentHelpers.buildSavedExamsIcs(entries, emptySet(), today))
+
+        // Solo date passate -> stringa vuota
+        assertEquals(
+            "",
+            ContentHelpers.buildSavedExamsIcs(entries, setOf("cal-ret-1"), today = LocalDate.of(2026, 8, 1)),
+        )
+
+        val ics = ContentHelpers.buildSavedExamsIcs(entries, setOf("cal-ret-1"), today = today)
+        assertTrue(ics.contains("\r\n"))
+        assertFalse(ics.replace("\r\n", "").contains("\n"))
+        assertTrue(ics.startsWith("BEGIN:VCALENDAR\r\n"))
+        assertTrue(ics.endsWith("END:VCALENDAR\r\n"))
+        assertTrue(ics.contains("DTSTART;TZID=Europe/Rome:20260622T090000\r\n"))
+        assertTrue(ics.contains("DTEND;TZID=Europe/Rome:20260622T120000\r\n"))
+        assertTrue(ics.contains("DTSTART;TZID=Europe/Rome:20260710T090000\r\n"))
+        assertFalse(ics.contains("20260605"))
+        assertFalse(ics.contains("Sistemi Operativi"))
+        assertTrue(ics.contains("UID:unina-exam-cal-ret-1-2026-06-22@unina-informatica\r\n"))
+        assertTrue(ics.contains("SUMMARY:Esame: Reti di Calcolatori (FG1)\r\n"))
+        assertTrue(ics.contains("BEGIN:VALARM\r\n"))
+        assertTrue(ics.contains("TRIGGER:-P1D\r\n"))
+        assertTrue(ics.contains("Segrepass"))
+    }
 }

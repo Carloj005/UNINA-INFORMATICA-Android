@@ -564,6 +564,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             pinnedCourses = profile.pinnedCourses,
                             sessions = studySessions,
                             onSelectCourse = vm::selectPomodoroCourse,
+                            onSetMode = vm::setPomodoroMode,
                             onSetDuration = vm::setPomodoroDuration,
                             onToggle = vm::togglePomodoro,
                             onReset = vm::resetPomodoro,

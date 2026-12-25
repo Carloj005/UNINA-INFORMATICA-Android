@@ -62,6 +62,7 @@ data class PomodoroState(
     val targetMinutes: Int = 25,
     val remainingSeconds: Int = 25 * 60,
     val isRunning: Boolean = false,
+    val isBreak: Boolean = false,
 )
 
 data class ApkDownloadState(
@@ -479,6 +480,18 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         _pomodoro.value = _pomodoro.value.copy(courseName = courseName)
     }
 
+    fun setPomodoroMode(isBreak: Boolean) {
+        if (_pomodoro.value.isBreak == isBreak) return
+        pomodoroJob?.cancel()
+        val defaultMin = if (isBreak) 5 else 25
+        _pomodoro.value = _pomodoro.value.copy(
+            isBreak = isBreak,
+            targetMinutes = defaultMin,
+            remainingSeconds = defaultMin * 60,
+            isRunning = false,
+        )
+    }
+
     fun setPomodoroDuration(minutes: Int) {
         pomodoroJob?.cancel()
         _pomodoro.value = _pomodoro.value.copy(
@@ -510,16 +523,28 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                         isRunning = false,
                         remainingSeconds = finished.targetMinutes * 60,
                     )
-                    repo.recordStudySession(finished.courseName, finished.targetMinutes)
-                    _statusBanner.value = "Sessione di ${finished.targetMinutes} min registrata per ${finished.courseName}!"
-                    NotificationHelper.postNotification(
-                        context = app,
-                        channelId = NotificationHelper.CHANNEL_STUDY,
-                        notificationId = 1005,
-                        title = "Sessione Pomodoro completata!",
-                        body = "${finished.targetMinutes} min registrati per ${finished.courseName}. Prenditi una pausa.",
-                        destination = "pomodoro",
-                    )
+                    if (finished.isBreak) {
+                        _statusBanner.value = "Pausa di ${finished.targetMinutes} min terminata! Torna allo studio."
+                        NotificationHelper.postNotification(
+                            context = app,
+                            channelId = NotificationHelper.CHANNEL_STUDY,
+                            notificationId = 1005,
+                            title = "Pausa terminata!",
+                            body = "Torna allo studio. Buon lavoro!",
+                            destination = "pomodoro",
+                        )
+                    } else {
+                        repo.recordStudySession(finished.courseName, finished.targetMinutes)
+                        _statusBanner.value = "Sessione di ${finished.targetMinutes} min registrata per ${finished.courseName}!"
+                        NotificationHelper.postNotification(
+                            context = app,
+                            channelId = NotificationHelper.CHANNEL_STUDY,
+                            notificationId = 1005,
+                            title = "Sessione Pomodoro completata!",
+                            body = "${finished.targetMinutes} min registrati per ${finished.courseName}. Prenditi una pausa.",
+                            destination = "pomodoro",
+                        )
+                    }
                     break
                 }
                 delay(250L)

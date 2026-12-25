@@ -889,6 +889,102 @@ object ContentHelpers {
         return sb.toString()
     }
 
+    /**
+     * Genera un file iCalendar RFC 5545 valido (con CRLF) contenente tutte le date future (`>= today`)
+     * degli appelli salvati dall'utente, con promemoria `VALARM` 1 giorno prima (`-P1D`).
+     * Restituisce stringa vuota se non esistono date future esportabili.
+     */
+    fun buildSavedExamsIcs(
+        entries: List<ExamCalendarEntryDto>,
+        savedExamIds: Set<String>,
+        today: LocalDate = LocalDate.now(),
+    ): String {
+        if (savedExamIds.isEmpty()) return ""
+        val futurePairs = entries
+            .filter { isRealExamEntry(it) && it.id in savedExamIds }
+            .flatMap { entry ->
+                entry.dates.mapNotNull { date ->
+                    val parsed = runCatching { LocalDate.parse(date.iso) }.getOrNull() ?: return@mapNotNull null
+                    if (parsed.isBefore(today)) null else Triple(entry, date, parsed)
+                }
+            }
+            .distinctBy { (entry, date, _) -> "${entry.id}|${date.iso}" }
+            .sortedWith(
+                compareBy<Triple<ExamCalendarEntryDto, ExamDateDto, LocalDate>> { it.second.iso }
+                    .thenBy { it.first.course }
+                    .thenBy { it.first.channel }
+            )
+
+        if (futurePairs.isEmpty()) return ""
+
+        val dateFmt = DateTimeFormatter.BASIC_ISO_DATE
+        val dtStamp = "${today.format(dateFmt)}T080000Z"
+        val sb = StringBuilder()
+        fun appendLineCrlf(line: String) {
+            sb.append(line).append("\r\n")
+        }
+
+        appendLineCrlf("BEGIN:VCALENDAR")
+        appendLineCrlf("VERSION:2.0")
+        appendLineCrlf("PRODID:-//UNINA Informatica//Appelli Esami//IT")
+        appendLineCrlf("CALSCALE:GREGORIAN")
+        appendLineCrlf("METHOD:PUBLISH")
+        appendLineCrlf("X-WR-CALNAME:Appelli salvati UNINA Informatica")
+        appendLineCrlf("X-WR-TIMEZONE:Europe/Rome")
+
+        futurePairs.forEach { (entry, date, localDate) ->
+            val dayBasic = localDate.format(dateFmt)
+            val safeId = entry.id.lowercase(Locale.ROOT).replace(Regex("""[^a-z0-9_-]"""), "")
+                .ifBlank { "exam" }
+            val channelPart = if (entry.channel.isNotBlank()) " (${entry.channel})" else ""
+            val summary = "Esame: ${entry.course.trim()}$channelPart"
+            val description = listOfNotNull(
+                entry.prof.trim().takeIf { it.isNotBlank() }?.let { "Docente: $it" },
+                entry.email.trim().takeIf { it.isNotBlank() }?.let { "Email: $it" },
+                entry.note.trim().takeIf { it.isNotBlank() },
+                "Verificare prenotazione su Segrepass.",
+            ).joinToString("\n")
+
+            appendLineCrlf("BEGIN:VEVENT")
+            appendLineCrlf("UID:unina-exam-$safeId-${date.iso}@unina-informatica")
+            appendLineCrlf("DTSTAMP:$dtStamp")
+            appendLineCrlf("DTSTART;TZID=Europe/Rome:${dayBasic}T090000")
+            appendLineCrlf("DTEND;TZID=Europe/Rome:${dayBasic}T120000")
+            appendLineCrlf("SUMMARY:${escapeIcsText(summary)}")
+            appendLineCrlf("LOCATION:${escapeIcsText("Università Federico II - Napoli")}")
+            appendLineCrlf("DESCRIPTION:${escapeIcsText(description)}")
+            appendLineCrlf("BEGIN:VALARM")
+            appendLineCrlf("ACTION:DISPLAY")
+            appendLineCrlf("TRIGGER:-P1D")
+            appendLineCrlf("DESCRIPTION:${escapeIcsText("Domani esame: ${entry.course.trim()}. Verifica la prenotazione su Segrepass!")}")
+            appendLineCrlf("END:VALARM")
+            appendLineCrlf("END:VEVENT")
+        }
+
+        appendLineCrlf("END:VCALENDAR")
+        return sb.toString()
+    }
+
+    private val NOTIFIED_KEY_DATE_REGEX = Regex(""":(\d{4}-\d{2}-\d{2})(?::|$)""")
+
+    /**
+     * Rimuove dalle chiavi di notifica esame (`entryId:YYYY-MM-DD:milestone`) quelle la cui data
+     * è precedente a `today - retentionDays`, evitando crescita indefinita nelle preferenze.
+     */
+    fun pruneExpiredNotifiedExamKeys(
+        keys: Set<String>,
+        today: LocalDate = LocalDate.now(),
+        retentionDays: Long = 30L,
+    ): Set<String> {
+        if (keys.isEmpty()) return emptySet()
+        val cutoff = today.minusDays(retentionDays.coerceAtLeast(0L))
+        return keys.filterTo(linkedSetOf()) { key ->
+            val iso = NOTIFIED_KEY_DATE_REGEX.find(key)?.groupValues?.getOrNull(1)
+            val parsed = iso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            parsed == null || !parsed.isBefore(cutoff)
+        }
+    }
+
     internal fun escapeIcsText(raw: String): String = raw
         .replace("\\", "\\\\")
         .replace("\r\n", "\n")

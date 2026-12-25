@@ -149,10 +149,8 @@ fun AgendaScreen(
 ) {
     val context = LocalContext.current
     val ext = LocalDesignColors.current
-    var tabIdx by rememberSaveable { mutableIntStateOf(initialTab) }
-
-    LaunchedEffect(initialTab, tabRequestNonce) {
-        tabIdx = initialTab
+    var tabIdx by rememberSaveable(initialTab, tabRequestNonce) {
+        mutableIntStateOf(initialTab.coerceIn(0, 1))
     }
 
     val userYearGroup = when (profile.year) {
@@ -284,6 +282,23 @@ fun AgendaScreen(
         ).joinToString(" · ")
     }
 
+    val savedExamsIcs = remember(calendar.entries, profile.savedExamIds) {
+        ContentHelpers.buildSavedExamsIcs(
+            entries = calendar.entries,
+            savedExamIds = profile.savedExamIds,
+        )
+    }
+    val hasExportableSavedExams = savedExamsIcs.isNotBlank()
+    val exportSavedExams: () -> Unit = {
+        SystemIntents.exportIcsFile(
+            context = context,
+            icsContent = savedExamsIcs,
+            fileName = "appelli-unina-informatica.ics",
+            chooserTitle = "Esporta appelli salvati (.ics)",
+            subject = "Appelli salvati UNINA Informatica",
+        )
+    }
+
     if (showExamFiltersSheet) {
         ExamFiltersBottomSheet(
             selectedYear = selectedExamYear,
@@ -294,6 +309,11 @@ fun AgendaScreen(
             resultCount = if (chronologicalView) timelineItems.size else filteredByCourse.size,
             resultIsTimeline = chronologicalView,
             sourcePageUrl = calendar.sourcePageUrl,
+            hasExportableSavedExams = hasExportableSavedExams,
+            onExportSavedExams = {
+                showExamFiltersSheet = false
+                exportSavedExams()
+            },
             onSelectYear = { selectedExamYear = it },
             onSelectRegolamento = { regolamentoName = it.name },
             onSelectMonth = { selectedMonth = it },
@@ -469,6 +489,22 @@ fun AgendaScreen(
                             onClick = { includePast = false },
                         )
                     }
+                }
+            }
+            if (onlySaved && hasExportableSavedExams) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    UninaActionPill(
+                        text = "Esporta appelli salvati (.ics)",
+                        icon = Icons.Rounded.CalendarMonth,
+                        onClick = exportSavedExams,
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -895,6 +931,8 @@ private fun ExamFiltersBottomSheet(
     resultCount: Int,
     resultIsTimeline: Boolean,
     sourcePageUrl: String,
+    hasExportableSavedExams: Boolean = false,
+    onExportSavedExams: () -> Unit = {},
     onSelectYear: (String) -> Unit,
     onSelectRegolamento: (ExamRegolamentoFilter) -> Unit,
     onSelectMonth: (String) -> Unit,
@@ -1012,11 +1050,18 @@ private fun ExamFiltersBottomSheet(
                 showTopDivider = true,
             )
 
-            // Azioni DIETI
+            // Azioni DIETI & export
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (hasExportableSavedExams) {
+                    UninaActionPill(
+                        text = "Esporta appelli salvati (.ics)",
+                        icon = Icons.Rounded.CalendarMonth,
+                        onClick = onExportSavedExams,
+                    )
+                }
                 if (sourcePageUrl.isNotBlank()) {
                     UninaActionPill(
                         text = "Pagina DIETI",

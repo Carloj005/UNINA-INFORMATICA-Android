@@ -255,10 +255,12 @@ object SystemIntents {
             .onFailure { Toast.makeText(context, "Abilita l'installazione da questa app nelle impostazioni Android.", Toast.LENGTH_LONG).show() }
     }
 
-    fun exportWeeklyScheduleIcs(
+    fun exportIcsFile(
         context: Context,
         icsContent: String,
-        fileName: String = "orario-unina.ics",
+        fileName: String,
+        chooserTitle: String,
+        subject: String,
     ) {
         if (icsContent.isBlank()) return
         runCatching {
@@ -272,19 +274,33 @@ object SystemIntents {
             }
             val canViewDirect = viewIntent.resolveActivity(context.packageManager) != null
             if (canViewDirect) {
-                context.startActivity(Intent.createChooser(viewIntent, "Importa orario nel calendario"))
+                context.startActivity(Intent.createChooser(viewIntent, chooserTitle))
             } else {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/calendar"
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Orario lezioni UNINA Informatica")
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(shareIntent, "Esporta orario (.ics)"))
+                context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
             }
         }.onFailure {
             Toast.makeText(context, "Impossibile esportare il file calendario (.ics).", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun exportWeeklyScheduleIcs(
+        context: Context,
+        icsContent: String,
+        fileName: String = "orario-unina.ics",
+    ) {
+        exportIcsFile(
+            context = context,
+            icsContent = icsContent,
+            fileName = fileName,
+            chooserTitle = "Esporta orario (.ics)",
+            subject = "Orario lezioni UNINA Informatica",
+        )
     }
 
     fun openLocalFileExternal(

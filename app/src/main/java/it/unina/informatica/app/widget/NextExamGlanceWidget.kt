@@ -61,7 +61,7 @@ class NextExamGlanceWidget : GlanceAppWidget() {
                         channel = profile.channel,
                         pinnedCourses = profile.pinnedCourses,
                         savedExamIds = profile.savedExamIds,
-                        includeYearFallbackWhenPinnedEmpty = false,
+                        includeYearFallbackWhenPinnedEmpty = true,
                     ).firstOrNull()
                 }
 
