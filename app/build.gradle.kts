@@ -26,8 +26,8 @@ android {
         applicationId = "it.unina.informatica.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10100
-        versionName = "1.1.0-beta"
+        versionCode = 10101
+        versionName = "1.1.1-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
