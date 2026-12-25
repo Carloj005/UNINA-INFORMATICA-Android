@@ -70,8 +70,12 @@ class TodayScheduleGlanceWidget : GlanceAppWidget() {
                 val today = userSched
                     .filter { it.dayOfWeek == todayNum }
                     .sortedBy { ContentHelpers.parseClockMinutes(it.startTime) }
+                fun formatLessonLine(startTime: String, course: String, roomId: String): String {
+                    val roomSuffix = roomId.trim().takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                    return "$startTime ${CoursePalette.shortName(course)}$roomSuffix"
+                }
                 lines = if (today.isNotEmpty()) {
-                    today.take(3).map { "${it.startTime} ${CoursePalette.shortName(it.course)} (${it.roomId})" }
+                    today.take(3).map { formatLessonLine(it.startTime, it.course, it.roomId) }
                 } else {
                     var nextDayInfo: Pair<String, List<String>>? = null
                     for (offset in 1..7) {
@@ -82,7 +86,7 @@ class TodayScheduleGlanceWidget : GlanceAppWidget() {
                         if (candLessons.isNotEmpty()) {
                             val label = if (offset == 1) "Domani" else ContentHelpers.dayOfWeekItalian(candDay)
                             val firstLines = candLessons.take(2).map {
-                                "${it.startTime} ${CoursePalette.shortName(it.course)} (${it.roomId})"
+                                formatLessonLine(it.startTime, it.course, it.roomId)
                             }
                             nextDayInfo = label to firstLines
                             break

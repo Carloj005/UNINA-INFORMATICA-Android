@@ -606,6 +606,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                     OverlayRoute.Status -> {
                         ServicesStatusScreen(
                             status = dietiStatus,
+                            isSyncing = isSyncing,
                             onRefresh = { vm.refreshAll(force = true) },
                             onReportCalendarError = ::openCalendarReport,
                             onBack = ::popOverlay,

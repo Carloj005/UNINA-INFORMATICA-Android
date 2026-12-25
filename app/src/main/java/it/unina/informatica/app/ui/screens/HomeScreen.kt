@@ -25,11 +25,13 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +81,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     profile: UserProfile,
@@ -184,12 +187,17 @@ fun HomeScreen(
         else -> "Stato DIETI"
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = isSyncing,
+        onRefresh = onRefresh,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
+        ) {
         // Barra superiore con data odierna + icona Segnala bug + Aggiorna
         item {
             UninaTopBar(
@@ -376,6 +384,11 @@ fun HomeScreen(
                         showTopRail = idx > 0,
                         showBottomRail = idx < todayLessons.lastIndex,
                         onClick = { onOpenCourse(lesson.course) },
+                        onRoomClick = if (lesson.roomId.isNotBlank()) {
+                            { onOpenRoomOnMap(lesson.roomId) }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -602,5 +615,6 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 }

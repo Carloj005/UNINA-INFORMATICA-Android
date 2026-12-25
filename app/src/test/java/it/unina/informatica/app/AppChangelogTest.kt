@@ -88,6 +88,17 @@ class AppChangelogTest {
         assertTrue(curated124.highlights.any { it.title.contains("Quiz orale", ignoreCase = true) })
         assertTrue(curated124.highlights.any { it.title.contains("Stato preservato", ignoreCase = true) })
 
+        val curated125 = AppChangelog.forInstalledVersion(
+            versionCode = 10205,
+            versionName = "1.2.5-beta-debug",
+        )
+        assertEquals("1.2.5-beta", curated125.versionName)
+        assertEquals(5, curated125.highlights.size)
+        assertTrue(curated125.highlights.any { it.title.contains("Pausa", ignoreCase = true) })
+        assertTrue(curated125.highlights.any { it.title.contains(".ics", ignoreCase = true) })
+        assertTrue(curated125.highlights.any { it.title.contains("aggiornare", ignoreCase = true) })
+        assertTrue(curated125.highlights.any { it.title.contains("Widget", ignoreCase = true) })
+
         val futureRemote = AppReleasePayload(
             versionCode = 10300,
             versionName = "1.3.0-beta",

@@ -477,7 +477,19 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
 
     // Pomodoro Timer
     fun selectPomodoroCourse(courseName: String) {
-        _pomodoro.value = _pomodoro.value.copy(courseName = courseName)
+        val current = _pomodoro.value
+        if (current.isBreak) {
+            pomodoroJob?.cancel()
+            _pomodoro.value = current.copy(
+                courseName = courseName,
+                isBreak = false,
+                targetMinutes = 25,
+                remainingSeconds = 25 * 60,
+                isRunning = false,
+            )
+        } else {
+            _pomodoro.value = current.copy(courseName = courseName)
+        }
     }
 
     fun setPomodoroMode(isBreak: Boolean) {

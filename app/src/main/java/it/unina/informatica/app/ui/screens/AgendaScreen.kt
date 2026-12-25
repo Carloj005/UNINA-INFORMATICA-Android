@@ -692,7 +692,7 @@ fun AgendaScreen(
                                     }
                                     IconButton(
                                         onClick = { onToggleSaveExam(entry.id) },
-                                        modifier = Modifier.size(40.dp),
+                                        modifier = Modifier.size(44.dp),
                                     ) {
                                         Icon(
                                             if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,

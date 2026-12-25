@@ -51,10 +51,13 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -781,10 +784,11 @@ private fun statusLabelItalian(raw: String): String = when (raw.lowercase()) {
     else -> "Non verificato"
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ServicesStatusScreen(
     status: DietiStatusPayload,
+    isSyncing: Boolean = false,
     onRefresh: () -> Unit,
     onReportCalendarError: () -> Unit,
     onBack: () -> Unit,
@@ -824,16 +828,27 @@ fun ServicesStatusScreen(
             title = "Stato servizi",
             onBack = onBack,
             actions = {
-                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        contentDescription = "Aggiorna",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                IconButton(onClick = onRefresh, enabled = !isSyncing, modifier = Modifier.size(48.dp)) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Aggiorna",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
         )
 
+        PullToRefreshBox(
+            isRefreshing = isSyncing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 44.dp),
@@ -1061,6 +1076,7 @@ fun ServicesStatusScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
         }
     }
 }

@@ -18,6 +18,33 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10205 to ReleaseChangelog(
+            versionCode = 10205,
+            versionName = "1.2.5-beta",
+            subtitle = "Modalità pausa Pomodoro, export appelli .ics, pull-to-refresh e download più leggeri",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Pausa nel timer Pomodoro",
+                    detail = "Alterna Studio e Pausa (5, 10 o 15 min) con notifica di fine pausa senza sporcare le statistiche di studio dei corsi.",
+                ),
+                ChangelogHighlight(
+                    title = "Esporta gli appelli salvati (.ics)",
+                    detail = "Porta tutti i tuoi prossimi appelli salvati nel calendario del telefono in un colpo solo, con promemoria il giorno prima.",
+                ),
+                ChangelogHighlight(
+                    title = "Trascina per aggiornare",
+                    detail = "Scorri verso il basso su Oggi e Stato servizi per aggiornare al volo orario, appelli e stato del portale DIETI.",
+                ),
+                ChangelogHighlight(
+                    title = "Widget più pronti e offline",
+                    detail = "Il widget esami mostra subito il prossimo appello del tuo anno e canale e i widget si aggiornano anche senza rete.",
+                ),
+                ChangelogHighlight(
+                    title = "Download interrompibili e Agenda più stabile",
+                    detail = "Uscire durante un download chiude subito la connessione risparmiando dati; in Agenda resti su Orario anche ruotando lo schermo.",
+                ),
+            ),
+        ),
         10204 to ReleaseChangelog(
             versionCode = 10204,
             versionName = "1.2.4-beta",
