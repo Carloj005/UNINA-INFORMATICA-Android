@@ -34,6 +34,7 @@ import it.unina.informatica.app.data.remote.IssueSubmissionResult
 import it.unina.informatica.app.data.remote.SelectedAttachment
 import it.unina.informatica.app.data.remote.UploadedAttachment
 import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.data.repository.PortalDeepLink
 import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.widget.NextExamGlanceWidget
 import it.unina.informatica.app.widget.TodayScheduleGlanceWidget
@@ -215,6 +216,9 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     private val _pendingDestination = MutableStateFlow<String?>(null)
     val pendingDestination: StateFlow<String?> = _pendingDestination.asStateFlow()
 
+    private val _pendingDeepLink = MutableStateFlow<PortalDeepLink?>(null)
+    val pendingDeepLink: StateFlow<PortalDeepLink?> = _pendingDeepLink.asStateFlow()
+
     private var pomodoroJob: Job? = null
     private var searchJob: Job? = null
     private var oauthPollJob: Job? = null
@@ -231,6 +235,16 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
 
     fun setIncomingDestination(dest: String) {
         _pendingDestination.value = dest
+    }
+
+    fun setIncomingDeepLink(link: PortalDeepLink) {
+        _pendingDeepLink.value = link
+    }
+
+    fun consumeDeepLink(): PortalDeepLink? {
+        val link = _pendingDeepLink.value
+        _pendingDeepLink.value = null
+        return link
     }
 
     fun setIncomingShare(payload: SharedIncomingPayload) {

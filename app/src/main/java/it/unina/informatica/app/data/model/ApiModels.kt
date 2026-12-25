@@ -135,7 +135,15 @@ data class CatalogFile(
         get() = "https://github.com/Carloj005/UNINA-INFORMATICA/raw/master/$urlPath"
 
     val webPortalShareUrl: String
-        get() = "https://carloj005.github.io/UNINA-INFORMATICA/#catalogo?q=${URLEncoder.encode(name, "UTF-8")}"
+        get() {
+            val encodedName = URLEncoder.encode(name, "UTF-8")
+            val courseParam = if (course.isNotBlank()) {
+                "&course=${URLEncoder.encode(course, "UTF-8")}"
+            } else {
+                ""
+            }
+            return "https://carloj005.github.io/UNINA-INFORMATICA/?q=$encodedName$courseParam#catalogo"
+        }
 
     val githubBlobUrl: String
         get() = "https://github.com/Carloj005/UNINA-INFORMATICA/blob/master/$urlPath"

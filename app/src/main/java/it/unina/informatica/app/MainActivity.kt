@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.AppStateViewModel
 import it.unina.informatica.app.ui.MainAppHost
 import it.unina.informatica.app.ui.SharedIncomingPayload
@@ -46,6 +47,12 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                val url = intent.dataString
+                if (!url.isNullOrBlank()) {
+                    ContentHelpers.parsePortalDeepLink(url)?.let { vm.setIncomingDeepLink(it) }
+                }
+            }
             UninaApp.ACTION_SHORTCUT -> {
                 intent.getStringExtra(UninaApp.EXTRA_DESTINATION)?.let { vm.setIncomingDestination(it) }
             }

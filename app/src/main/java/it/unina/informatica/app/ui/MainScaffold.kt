@@ -53,6 +53,7 @@ import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.remote.IssuePreset
 import it.unina.informatica.app.data.repository.AppChangelog
 import it.unina.informatica.app.data.repository.CareerCalculator
+import it.unina.informatica.app.data.repository.PortalDeepLink
 import it.unina.informatica.app.data.repository.ReleaseChangelog
 import it.unina.informatica.app.ui.components.ChangelogPopupDialog
 import it.unina.informatica.app.ui.screens.AgendaScreen
@@ -119,6 +120,7 @@ fun MainAppHost(vm: AppStateViewModel) {
     val issueSubmitState by vm.issueSubmitState.collectAsState()
     val pendingShare by vm.pendingShare.collectAsState()
     val pendingDest by vm.pendingDestination.collectAsState()
+    val pendingDeepLink by vm.pendingDeepLink.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
@@ -197,6 +199,58 @@ fun MainAppHost(vm: AppStateViewModel) {
             "career" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Career(0)) }
             "pomodoro" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Pomodoro) }
             "status" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Status) }
+        }
+    }
+
+    // Gestione Deep Link dal Portale Web GitHub Pages
+    LaunchedEffect(pendingDeepLink, profileLoaded, profile.onboardingDone, catalog.courses.size, isSyncing) {
+        if (!profileLoaded || !profile.onboardingDone) return@LaunchedEffect
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        if (link is PortalDeepLink.Courses && link.course.isNotBlank() && catalog.courses.isEmpty() && isSyncing) {
+            return@LaunchedEffect
+        }
+        vm.consumeDeepLink()
+        when (link) {
+            PortalDeepLink.Home -> {
+                vm.clearOverlays()
+                currentTabIdx = MainTab.HOME.ordinal
+            }
+            is PortalDeepLink.Archive -> {
+                openArchiveFiltered(
+                    ArchiveFilterRequest(
+                        cat = link.cat.ifBlank { "Tutti" },
+                        yearGroup = link.yearGroup.ifBlank { "Tutti" },
+                        course = link.course,
+                        subpath = link.subpath,
+                        query = link.query,
+                        prof = link.prof,
+                    )
+                )
+            }
+            is PortalDeepLink.Courses -> {
+                vm.clearOverlays()
+                currentTabIdx = MainTab.COURSES.ordinal
+                if (link.course.isNotBlank()) {
+                    val found = catalog.courses.firstOrNull { it.name.equals(link.course, ignoreCase = true) }
+                        ?: catalog.courses.firstOrNull {
+                            it.name.contains(link.course, ignoreCase = true) ||
+                                link.course.contains(it.name, ignoreCase = true)
+                        }
+                    if (found != null) {
+                        pushOverlay(OverlayRoute.CourseDetail(found))
+                    }
+                }
+            }
+            PortalDeepLink.CalendarExams -> {
+                vm.clearOverlays()
+                agendaInitialTab = 0
+                agendaTabNonce++
+                currentTabIdx = MainTab.AGENDA.ordinal
+            }
+            PortalDeepLink.Maps -> {
+                vm.clearOverlays()
+                pushOverlay(OverlayRoute.Maps())
+            }
         }
     }
 

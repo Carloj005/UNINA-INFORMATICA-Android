@@ -88,6 +88,8 @@ data class ArchiveFilterRequest(
     val yearGroup: String = "Tutti",
     val course: String = "",
     val subpath: String = "",
+    val query: String = "",
+    val prof: String = "",
     val token: Long = System.nanoTime(),
 )
 
@@ -159,12 +161,12 @@ fun ArchiveScreen(
     LaunchedEffect(incomingFilter?.token) {
         val req = incomingFilter ?: return@LaunchedEffect
         tabIdx = 0
-        query = ""
+        query = req.query
         fullTextMode = false
         selectedCat = req.cat.ifBlank { "Tutti" }
         selectedYear = req.yearGroup.ifBlank { "Tutti" }
         selectedCourse = req.course
-        selectedProf = ""
+        selectedProf = req.prof
         selectedSubpath = req.subpath
         groupByFolder = req.subpath.isNotBlank()
         visibleLimit = 80
@@ -173,6 +175,9 @@ fun ArchiveScreen(
 
     LaunchedEffect(query, fullTextMode) {
         visibleLimit = 80
+    }
+
+    LaunchedEffect(query, fullTextMode, allFiles.size) {
         onSearch(query, fullTextMode)
     }
 

@@ -9,6 +9,8 @@ import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.model.ZipEntryPreview
 import java.io.File
+import java.net.URI
+import java.net.URLDecoder
 import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.Instant
@@ -39,6 +41,21 @@ sealed interface RecentUpdateTarget {
     data class SingleFile(val file: CatalogFile) : RecentUpdateTarget
     data class FolderFilter(val course: String, val cat: String, val subpath: String) : RecentUpdateTarget
     data class CourseFallback(val course: String) : RecentUpdateTarget
+}
+
+sealed interface PortalDeepLink {
+    data object Home : PortalDeepLink
+    data class Archive(
+        val query: String = "",
+        val course: String = "",
+        val cat: String = "",
+        val yearGroup: String = "",
+        val prof: String = "",
+        val subpath: String = "",
+    ) : PortalDeepLink
+    data class Courses(val course: String = "") : PortalDeepLink
+    data object CalendarExams : PortalDeepLink
+    data object Maps : PortalDeepLink
 }
 
 object ContentHelpers {
@@ -1012,4 +1029,88 @@ object ContentHelpers {
         .replace("\n", "\\n")
         .replace(";", "\\;")
         .replace(",", "\\,")
+
+    /**
+     * Effettua il parsing dei link del portale web GitHub Pages (`https://carloj005.github.io/UNINA-INFORMATICA/...`)
+     * supportando tutti i formati di `app.js` (`#calendario`, `#corsi`, `#mappe`, `?q=&course=&cat=&year=#catalogo`)
+     * e il formato legacy `#catalogo?q=...`. Restituisce `null` per host o percorsi estranei.
+     */
+    fun parsePortalDeepLink(rawUrl: String): PortalDeepLink? {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return null
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+        if (scheme != "https" && scheme != "http") return null
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+        if (host != "carloj005.github.io") return null
+
+        val path = uri.rawPath.orEmpty()
+        val validPath = path.equals("/UNINA-INFORMATICA", ignoreCase = true) ||
+            path.startsWith("/UNINA-INFORMATICA/", ignoreCase = true)
+        if (!validPath) return null
+
+        val rawFragment = uri.rawFragment.orEmpty()
+        val fragmentRoute = rawFragment.substringBefore('?').trim().lowercase(Locale.ROOT)
+        val fragmentQuery = rawFragment.substringAfter('?', "")
+
+        val params = linkedMapOf<String, String>()
+        // I parametri nel fragment legacy hanno priorità minore rispetto alla query standard
+        parseQueryStringInto(fragmentQuery, params)
+        parseQueryStringInto(uri.rawQuery.orEmpty(), params)
+
+        if (fragmentRoute == "calendario" || params.keys.any { it.startsWith("cal_") }) {
+            return PortalDeepLink.CalendarExams
+        }
+        if (fragmentRoute == "mappe" || fragmentRoute == "hub") {
+            return PortalDeepLink.Maps
+        }
+        if (fragmentRoute == "corsi") {
+            return PortalDeepLink.Courses(course = params["course"].orEmpty())
+        }
+
+        val q = params["q"].orEmpty()
+        val course = params["course"].orEmpty()
+        val cat = params["cat"].orEmpty()
+        val yearGroup = params["year"].orEmpty()
+        val prof = params["prof"].orEmpty()
+        val subpath = params["sub"].orEmpty()
+        val hasCatalogParams = q.isNotBlank() ||
+            course.isNotBlank() ||
+            cat.isNotBlank() ||
+            yearGroup.isNotBlank() ||
+            prof.isNotBlank() ||
+            subpath.isNotBlank()
+
+        if (fragmentRoute == "catalogo" || hasCatalogParams) {
+            return PortalDeepLink.Archive(
+                query = q,
+                course = course,
+                cat = cat,
+                yearGroup = yearGroup,
+                prof = prof,
+                subpath = subpath,
+            )
+        }
+
+        return PortalDeepLink.Home
+    }
+
+    private fun parseQueryStringInto(rawQuery: String, out: MutableMap<String, String>) {
+        if (rawQuery.isBlank()) return
+        rawQuery.split('&').forEach { pair ->
+            if (pair.isBlank()) return@forEach
+            val eqIdx = pair.indexOf('=')
+            val rawKey = if (eqIdx >= 0) pair.substring(0, eqIdx) else pair
+            val rawVal = if (eqIdx >= 0) pair.substring(eqIdx + 1) else ""
+            val key = decodeQueryComponent(rawKey).trim().lowercase(Locale.ROOT)
+            if (key.isEmpty()) return@forEach
+            val value = decodeQueryComponent(rawVal).trim()
+            if (value.isNotEmpty() || key !in out) {
+                out[key] = value
+            }
+        }
+    }
+
+    private fun decodeQueryComponent(raw: String): String =
+        runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
 }

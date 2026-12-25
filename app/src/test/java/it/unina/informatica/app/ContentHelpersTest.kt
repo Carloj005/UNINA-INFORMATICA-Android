@@ -10,12 +10,14 @@ import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
 import it.unina.informatica.app.data.repository.GitCloneOs
+import it.unina.informatica.app.data.repository.PortalDeepLink
 import it.unina.informatica.app.data.repository.RecentUpdateTarget
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -807,5 +809,110 @@ class ContentHelpersTest {
         val snippet = ContentHelpers.extractSnippet(dirty, "funzioni")
         assertFalse(snippet.contains('\u0000'))
         assertTrue(snippet.contains("FUNZIONI"))
+    }
+
+    @Test
+    fun buildsValidWebPortalShareUrlWithQueryBeforeHash() {
+        val withCourse = CatalogFile(
+            urlPath = "Primo%20Anno/Algebra/slides/cap2.pdf",
+            name = "cap2.pdf",
+            ext = ".pdf",
+            size = 1024L,
+            yearGroup = "Primo Anno",
+            course = "Algebra",
+            prof = "Prof.ssa Celentani",
+            cat = "slides",
+            subpath = "",
+            dateIso = "2026-10-10",
+            dateDisplay = "10/10/2026",
+        )
+        assertEquals(
+            "https://carloj005.github.io/UNINA-INFORMATICA/?q=cap2.pdf&course=Algebra#catalogo",
+            withCourse.webPortalShareUrl,
+        )
+        // Round-trip con parsePortalDeepLink
+        assertEquals(
+            PortalDeepLink.Archive(query = "cap2.pdf", course = "Algebra"),
+            ContentHelpers.parsePortalDeepLink(withCourse.webPortalShareUrl),
+        )
+
+        val withSpaces = withCourse.copy(
+            name = "Lezione 30 MAC.pdf",
+            course = "Reti e Programmazione Distribuita",
+        )
+        assertEquals(
+            "https://carloj005.github.io/UNINA-INFORMATICA/?q=Lezione+30+MAC.pdf&course=Reti+e+Programmazione+Distribuita#catalogo",
+            withSpaces.webPortalShareUrl,
+        )
+        assertEquals(
+            PortalDeepLink.Archive(query = "Lezione 30 MAC.pdf", course = "Reti e Programmazione Distribuita"),
+            ContentHelpers.parsePortalDeepLink(withSpaces.webPortalShareUrl),
+        )
+
+        val withoutCourse = withCourse.copy(name = "guida.md", course = "")
+        assertEquals(
+            "https://carloj005.github.io/UNINA-INFORMATICA/?q=guida.md#catalogo",
+            withoutCourse.webPortalShareUrl,
+        )
+    }
+
+    @Test
+    fun parsesPortalDeepLinksAcrossAllRoutesLegacyAndForeignHosts() {
+        assertEquals(
+            PortalDeepLink.Home,
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/"),
+        )
+        assertEquals(
+            PortalDeepLink.Home,
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA"),
+        )
+        assertEquals(
+            PortalDeepLink.CalendarExams,
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/#calendario"),
+        )
+        assertEquals(
+            PortalDeepLink.CalendarExams,
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/?cal_q=Algebra&cal_month=2027-01"),
+        )
+        assertEquals(
+            PortalDeepLink.Courses(),
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/#corsi"),
+        )
+        assertEquals(
+            PortalDeepLink.Courses(course = "Sistemi Operativi"),
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/?course=Sistemi+Operativi#corsi"),
+        )
+        assertEquals(
+            PortalDeepLink.Maps,
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/#mappe"),
+        )
+        assertEquals(
+            PortalDeepLink.Archive(
+                query = "cap2",
+                course = "Algebra",
+                cat = "slides",
+                yearGroup = "Primo Anno",
+                prof = "Prof.ssa Celentani",
+                subpath = "italiano",
+            ),
+            ContentHelpers.parsePortalDeepLink(
+                "https://carloj005.github.io/UNINA-INFORMATICA/?q=cap2&course=Algebra&cat=slides&year=Primo+Anno&prof=Prof.ssa+Celentani&sub=italiano#catalogo"
+            ),
+        )
+        assertEquals(
+            PortalDeepLink.Archive(query = "cap2.pdf"),
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/#catalogo?q=cap2.pdf"),
+        )
+        assertEquals(
+            PortalDeepLink.Archive(query = "bellman", course = "Reti"),
+            ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA/?q=bellman&course=Reti"),
+        )
+
+        // Host estranei, percorsi diversi o URL malformati -> null
+        assertNull(ContentHelpers.parsePortalDeepLink("https://github.com/Carloj005/UNINA-INFORMATICA"))
+        assertNull(ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/UNINA-INFORMATICA-Android/"))
+        assertNull(ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/altro/"))
+        assertNull(ContentHelpers.parsePortalDeepLink("javascript:alert(1)"))
+        assertNull(ContentHelpers.parsePortalDeepLink(""))
     }
 }

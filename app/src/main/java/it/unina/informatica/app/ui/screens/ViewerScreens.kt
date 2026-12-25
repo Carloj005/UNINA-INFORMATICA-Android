@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
@@ -58,15 +61,18 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -92,6 +98,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -102,6 +109,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
@@ -565,6 +574,9 @@ private fun NativePdfViewer(
     var pageCount by remember(pdfFile.absolutePath) { mutableIntStateOf(0) }
     var currentPage by rememberSaveable(pdfFile.absolutePath) { mutableIntStateOf((initialPage ?: 0).coerceAtLeast(0)) }
     var draggingPage by remember(pdfFile.absolutePath) { mutableStateOf<Float?>(null) }
+    var showGoToPageDialog by remember(pdfFile.absolutePath) { mutableStateOf(false) }
+    var goToPageInput by remember(pdfFile.absolutePath) { mutableStateOf("") }
+    var goToPageError by remember(pdfFile.absolutePath) { mutableStateOf<String?>(null) }
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var renderError by remember(pdfFile.absolutePath) { mutableStateOf<String?>(null) }
     var scale by remember { mutableFloatStateOf(1f) }
@@ -806,12 +818,13 @@ private fun NativePdfViewer(
 
         // Controlli pagina & zoom puliti (.ctl) con scrubbing fluido (commit su onValueChangeFinished)
         val displayedPage = draggingPage?.roundToInt()?.coerceIn(0, (pageCount - 1).coerceAtLeast(0)) ?: currentPage
+        val pagePillBg = if (darkInvert) Color.White.copy(alpha = 0.11f) else ext.tile
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(barBg)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(top = 8.dp, bottom = 10.dp),
         ) {
             if (pageCount > 1) {
                 Slider(
@@ -828,11 +841,15 @@ private fun NativePdfViewer(
                         thumbColor = barAccent,
                         activeTrackColor = barAccent,
                     ),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -850,14 +867,46 @@ private fun NativePdfViewer(
                             tint = barFg.copy(alpha = if (currentPage > 0) 1f else 0.35f),
                         )
                     }
-                    Text(
-                        text = "${displayedPage + 1} di ${pageCount.coerceAtLeast(1)}",
-                        fontFamily = ArchivoFonts.body,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        color = barFg,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
+                    if (pageCount > 1) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(pagePillBg)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "Vai a pagina",
+                                ) {
+                                    goToPageInput = ""
+                                    goToPageError = null
+                                    showGoToPageDialog = true
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${displayedPage + 1} di $pageCount",
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                color = barFg,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "${displayedPage + 1} di ${pageCount.coerceAtLeast(1)}",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = barFg,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
                     IconButton(
                         onClick = {
                             draggingPage = null
@@ -882,6 +931,8 @@ private fun NativePdfViewer(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.5.sp,
                         color = barFg,
+                        maxLines = 1,
+                        softWrap = false,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                     IconButton(onClick = { scale = (scale + 0.5f).coerceAtMost(4f) }) {
@@ -890,6 +941,82 @@ private fun NativePdfViewer(
                 }
             }
         }
+    }
+
+    if (showGoToPageDialog && pageCount > 1) {
+        fun submitGoToPage() {
+            val target = goToPageInput.trim().toIntOrNull()
+            if (target == null || target !in 1..pageCount) {
+                goToPageError = "Inserisci un numero tra 1 e $pageCount"
+                return
+            }
+            draggingPage = null
+            currentPage = target - 1
+            showGoToPageDialog = false
+        }
+
+        AlertDialog(
+            onDismissRequest = { showGoToPageDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = "Vai a pagina",
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = goToPageInput,
+                        onValueChange = { raw ->
+                            goToPageInput = raw.filter { it.isDigit() }.take(5)
+                            goToPageError = null
+                        },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = "1 – $pageCount",
+                                fontFamily = ArchivoFonts.body,
+                            )
+                        },
+                        isError = goToPageError != null,
+                        supportingText = {
+                            Text(
+                                text = goToPageError ?: "Pagina attuale: ${currentPage + 1} di $pageCount",
+                                fontFamily = ArchivoFonts.body,
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Go,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onGo = { submitGoToPage() },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { submitGoToPage() }) {
+                    Text(
+                        text = "Vai",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGoToPageDialog = false }) {
+                    Text(
+                        text = "Annulla",
+                        fontFamily = ArchivoFonts.body,
+                    )
+                }
+            },
+        )
     }
 }
 
