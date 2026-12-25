@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -244,6 +245,38 @@ object SystemIntents {
         }
         runCatching { context.startActivity(intent) }
             .onFailure { Toast.makeText(context, "Abilita l'installazione da questa app nelle impostazioni Android.", Toast.LENGTH_LONG).show() }
+    }
+
+    fun exportWeeklyScheduleIcs(
+        context: Context,
+        icsContent: String,
+        fileName: String = "orario-unina.ics",
+    ) {
+        if (icsContent.isBlank()) return
+        runCatching {
+            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val file = File(dir, fileName)
+            file.writeText(icsContent, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "text/calendar")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val canViewDirect = viewIntent.resolveActivity(context.packageManager) != null
+            if (canViewDirect) {
+                context.startActivity(Intent.createChooser(viewIntent, "Importa orario nel calendario"))
+            } else {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/calendar"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Orario lezioni UNINA Informatica")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Esporta orario (.ics)"))
+            }
+        }.onFailure {
+            Toast.makeText(context, "Impossibile esportare il file calendario (.ics).", Toast.LENGTH_SHORT).show()
+        }
     }
 }
 
@@ -1192,6 +1225,7 @@ fun TimelineLessonRow(
     showTopRail: Boolean,
     showBottomRail: Boolean,
     onClick: () -> Unit,
+    onRoomClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -1298,16 +1332,46 @@ fun TimelineLessonRow(
         }
         if (!isFinished && shortRoom.isNotBlank()) {
             Spacer(Modifier.width(10.dp))
-            Text(
-                text = shortRoom,
-                fontFamily = ArchivoFonts.condensedNum,
-                fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(vertical = vertPad),
-            )
+            if (onRoomClick != null) {
+                Row(
+                    modifier = Modifier
+                        .padding(vertical = 8.dp)
+                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(LocalDesignColors.current.tile)
+                        .clickable(onClick = onRoomClick)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Place,
+                        contentDescription = "Apri aula $shortRoom sulla mappa",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = shortRoom,
+                        fontFamily = ArchivoFonts.condensedNum,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            } else {
+                Text(
+                    text = shortRoom,
+                    fontFamily = ArchivoFonts.condensedNum,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(vertical = vertPad),
+                )
+            }
         }
     }
 }

@@ -56,14 +56,26 @@ interface OfflineDao {
     @Query("SELECT * FROM offline_files WHERE urlPath = :urlPath LIMIT 1")
     suspend fun getOfflineFile(urlPath: String): OfflineFileEntity?
 
+    @Query("SELECT * FROM offline_files")
+    suspend fun getAllOfflineFilesSync(): List<OfflineFileEntity>
+
+    @Query("SELECT * FROM offline_files WHERE course = :course")
+    suspend fun getOfflineFilesForCourseSync(course: String): List<OfflineFileEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOfflineFile(file: OfflineFileEntity)
 
     @Query("DELETE FROM offline_files WHERE urlPath = :urlPath")
     suspend fun deleteOfflineFile(urlPath: String)
 
+    @Query("DELETE FROM offline_files")
+    suspend fun clearAllOfflineFiles()
+
     @Query("DELETE FROM offline_doc_pages WHERE urlPath = :urlPath")
     suspend fun deletePagesForFile(urlPath: String)
+
+    @Query("DELETE FROM offline_doc_pages")
+    suspend fun clearAllDocPages()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPages(pages: List<OfflineDocPageEntity>)

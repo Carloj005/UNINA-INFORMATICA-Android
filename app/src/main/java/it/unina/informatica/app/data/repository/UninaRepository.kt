@@ -321,6 +321,26 @@ class UninaRepository(
         db.offlineDao().deleteOfflineFile(urlPath)
     }
 
+    suspend fun deleteOfflineFilesForCourse(course: String): Int = withContext(Dispatchers.IO) {
+        val items = db.offlineDao().getOfflineFilesForCourseSync(course)
+        items.forEach { item ->
+            runCatching { File(item.localPath).delete() }
+            db.offlineDao().deletePagesForFile(item.urlPath)
+            db.offlineDao().deleteOfflineFile(item.urlPath)
+        }
+        items.size
+    }
+
+    suspend fun clearAllOfflineFiles(): Int = withContext(Dispatchers.IO) {
+        val items = db.offlineDao().getAllOfflineFilesSync()
+        items.forEach { item ->
+            runCatching { File(item.localPath).delete() }
+        }
+        db.offlineDao().clearAllDocPages()
+        db.offlineDao().clearAllOfflineFiles()
+        items.size
+    }
+
     suspend fun toggleFavorite(urlPath: String) = withContext(Dispatchers.IO) {
         val current = favoritesFlow.first()
         if (urlPath in current) {

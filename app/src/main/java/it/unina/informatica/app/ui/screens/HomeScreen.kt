@@ -345,6 +345,11 @@ fun HomeScreen(
                         showTopRail = idx > 0 && !(prevIsHero && prevGap < 45),
                         showBottomRail = idx < todayLessons.lastIndex && !nextIsHero && !isFinished,
                         onClick = { onOpenCourse(lesson.course) },
+                        onRoomClick = if (!isFinished && lesson.roomId.isNotBlank()) {
+                            { onOpenRoomOnMap(lesson.roomId) }
+                        } else {
+                            null
+                        },
                     )
                 }
 

@@ -18,6 +18,33 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10202 to ReleaseChangelog(
+            versionCode = 10202,
+            versionName = "1.2.2-beta",
+            subtitle = "Widget più furbi, orario esportabile, multi-allegati e gestione offline",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Widget Home più intelligenti",
+                    detail = "Prossimo appello calibrato su anno e canale, lezioni ordinate per orario, badge stato DIETI e anteprima del giorno successivo quando oggi sei libero.",
+                ),
+                ChangelogHighlight(
+                    title = "Condivisione multipla dalla Galleria",
+                    detail = "Puoi selezionare più foto, PDF o archivi ZIP insieme e condividerli direttamente in Community in un solo passaggio.",
+                ),
+                ChangelogHighlight(
+                    title = "Orario con aule cliccabili ed export calendario",
+                    detail = "Tocca il badge di qualsiasi aula nell'orario per aprirla subito sulla mappa ed esporta la settimana in formato .ics sul calendario del telefono.",
+                ),
+                ChangelogHighlight(
+                    title = "Notifiche Pomodoro e aggiornamenti",
+                    detail = "Ricevi un avviso con vibrazione quando finisce una sessione di studio anche a schermo spento e una notifica quando esce una nuova versione.",
+                ),
+                ChangelogHighlight(
+                    title = "Schede corso e spazio offline",
+                    detail = "Appelli divisi per regolamento con supporto alle note (es. Inglese CLA) e nuovo pulsante Libera spazio in Archivio Offline.",
+                ),
+            ),
+        ),
         10201 to ReleaseChangelog(
             versionCode = 10201,
             versionName = "1.2.1-beta",

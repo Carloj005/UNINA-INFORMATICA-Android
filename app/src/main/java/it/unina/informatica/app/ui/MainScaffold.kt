@@ -186,6 +186,7 @@ fun MainAppHost(vm: AppStateViewModel) {
             }
             "maps" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Maps()) }
             "career" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Career(0)) }
+            "pomodoro" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Pomodoro) }
             "status" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Status) }
         }
     }
@@ -360,6 +361,8 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onOpenFile = { f, pg -> pushOverlay(OverlayRoute.FileViewer(f, pg)) },
                         onToggleFavorite = vm::toggleFavorite,
                         onDeleteOffline = vm::deleteOfflineFile,
+                        onDeleteOfflineCourse = vm::deleteOfflineFilesForCourse,
+                        onClearAllOffline = vm::clearAllOfflineFiles,
                     )
 
                     MainTab.COURSES -> CoursesScreen(

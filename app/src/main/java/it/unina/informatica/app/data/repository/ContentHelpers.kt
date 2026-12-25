@@ -6,6 +6,7 @@ import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.model.OralFlashcard
 import it.unina.informatica.app.data.model.RecentUpdateDto
+import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.model.ZipEntryPreview
 import java.io.File
 import java.text.Normalizer
@@ -15,6 +16,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import java.util.zip.ZipInputStream
 
@@ -552,4 +554,104 @@ object ContentHelpers {
             }
         )
     }
+
+    /**
+     * Genera un file iCalendar RFC 5545 valido (con terminatori CRLF) per l'orario settimanale
+     * dello studente (14 settimane ricorrenti), pronto per importazione in Google Calendar / Calendario Android.
+     */
+    fun buildWeeklyScheduleIcs(
+        entries: List<ScheduleEntryDto>,
+        year: Int,
+        channel: String,
+        academicYear: String = "",
+        today: LocalDate = LocalDate.now(),
+    ): String {
+        val filtered = entries
+            .filter {
+                it.year == year &&
+                    it.channel.equals(channel, ignoreCase = true) &&
+                    it.dayOfWeek in 1..7 &&
+                    it.course.isNotBlank()
+            }
+            .sortedWith(
+                compareBy<ScheduleEntryDto> { it.dayOfWeek }
+                    .thenBy { parseClockMinutes(it.startTime) }
+                    .thenBy { it.course }
+            )
+
+        val dateFmt = DateTimeFormatter.BASIC_ISO_DATE
+        val dtStamp = "${today.format(dateFmt)}T080000Z"
+        val calName = buildString {
+            append("Orario UNINA Informatica - ${year}° Anno $channel")
+            if (academicYear.isNotBlank()) append(" ($academicYear)")
+        }
+
+        val sb = StringBuilder()
+        fun appendLineCrlf(line: String) {
+            sb.append(line).append("\r\n")
+        }
+
+        appendLineCrlf("BEGIN:VCALENDAR")
+        appendLineCrlf("VERSION:2.0")
+        appendLineCrlf("PRODID:-//UNINA Informatica//Orario Lezioni//IT")
+        appendLineCrlf("CALSCALE:GREGORIAN")
+        appendLineCrlf("METHOD:PUBLISH")
+        appendLineCrlf("X-WR-CALNAME:${escapeIcsText(calName)}")
+        appendLineCrlf("X-WR-TIMEZONE:Europe/Rome")
+
+        val safeChannelSlug = channel.lowercase(Locale.ROOT).replace(Regex("""[^a-z0-9]"""), "")
+        filtered.forEachIndexed { idx, entry ->
+            val targetDow = DayOfWeek.of(entry.dayOfWeek)
+            val firstDate = today.with(TemporalAdjusters.nextOrSame(targetDow))
+            val startMin = parseClockMinutes(entry.startTime).coerceIn(0, 23 * 60 + 59)
+            val rawEndMin = parseClockMinutes(entry.endTime)
+            val endMin = (if (rawEndMin > startMin) rawEndMin else startMin + 120).coerceAtMost(23 * 60 + 59)
+
+            val startStamp = "${firstDate.format(dateFmt)}T%02d%02d00".format(Locale.ROOT, startMin / 60, startMin % 60)
+            val endStamp = "${firstDate.format(dateFmt)}T%02d%02d00".format(Locale.ROOT, endMin / 60, endMin % 60)
+
+            val cleanRoom = entry.roomId.trim()
+            val roomLabel = when {
+                cleanRoom.isBlank() -> ""
+                cleanRoom.startsWith("Aula", ignoreCase = true) || cleanRoom.startsWith("Lab", ignoreCase = true) -> cleanRoom
+                else -> "Aula $cleanRoom"
+            }
+            val location = listOfNotNull(
+                roomLabel.takeIf { it.isNotBlank() },
+                entry.campus.trim().takeIf { it.isNotBlank() },
+            ).joinToString(", ")
+
+            val description = listOfNotNull(
+                entry.professor.trim().takeIf { it.isNotBlank() }?.let { "Docente: $it" },
+                "${year}° Anno, canale $channel",
+                academicYear.trim().takeIf { it.isNotBlank() }?.let { "A.A. $it" },
+            ).joinToString("\n")
+
+            appendLineCrlf("BEGIN:VEVENT")
+            appendLineCrlf("UID:unina-sched-$year-$safeChannelSlug-d${entry.dayOfWeek}-$idx@unina-informatica")
+            appendLineCrlf("DTSTAMP:$dtStamp")
+            appendLineCrlf("DTSTART;TZID=Europe/Rome:$startStamp")
+            appendLineCrlf("DTEND;TZID=Europe/Rome:$endStamp")
+            appendLineCrlf("RRULE:FREQ=WEEKLY;COUNT=14")
+            appendLineCrlf("SUMMARY:${escapeIcsText(entry.course.trim())}")
+            if (location.isNotBlank()) {
+                appendLineCrlf("LOCATION:${escapeIcsText(location)}")
+            }
+            if (description.isNotBlank()) {
+                appendLineCrlf("DESCRIPTION:${escapeIcsText(description)}")
+            }
+            appendLineCrlf("END:VEVENT")
+        }
+
+        appendLineCrlf("END:VCALENDAR")
+        return sb.toString()
+    }
+
+    internal fun escapeIcsText(raw: String): String = raw
+        .replace("\\", "\\\\")
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\n", "\\n")
+        .replace(";", "\\;")
+        .replace(",", "\\,")
 }

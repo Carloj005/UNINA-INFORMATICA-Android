@@ -20,6 +20,7 @@ object NotificationHelper {
     const val CHANNEL_EXAMS = "unina_exams"
     const val CHANNEL_STATUS = "unina_status"
     const val CHANNEL_UPDATES = "unina_app_updates"
+    const val CHANNEL_STUDY = "unina_pomodoro"
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -52,6 +53,14 @@ object NotificationHelper {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "Avvisi quando è disponibile una nuova versione dell'app."
+                },
+                NotificationChannel(
+                    CHANNEL_STUDY,
+                    "Timer Pomodoro",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Avvisi con vibrazione al termine di una sessione di studio Pomodoro."
+                    enableVibration(true)
                 },
             )
         )

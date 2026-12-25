@@ -6,6 +6,7 @@ import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.model.FilesCompactDto
 import it.unina.informatica.app.data.model.RecentUpdateDto
+import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
 import it.unina.informatica.app.data.repository.GitCloneOs
@@ -409,5 +410,88 @@ class ContentHelpersTest {
             includeYearFallbackWhenPinnedEmpty = false,
         )
         assertEquals(listOf("cal-new"), widgetFallback.map { it.first.id })
+    }
+
+    @Test
+    fun buildsValidRfc5545WeeklyScheduleIcs() {
+        // 2027-01-04 è un Lunedì (dayOfWeek = 1)
+        val monday = LocalDate.of(2027, 1, 4)
+        val entries = listOf(
+            ScheduleEntryDto(
+                year = 2,
+                channel = "FG1",
+                dayOfWeek = 5, // Venerdì -> 2027-01-08
+                startTime = "14:00",
+                endTime = "16:00",
+                course = "Calcolo Numerico",
+                professor = "S. Cuomo",
+                roomId = "A8",
+                campus = "MSA",
+            ),
+            ScheduleEntryDto(
+                year = 2,
+                channel = "FG1",
+                dayOfWeek = 5, // Venerdì -> 2027-01-08 (prima di 14:00)
+                startTime = "9:00",
+                endTime = "11:00",
+                course = "Analisi, Algebra; Strutture\\Test",
+                professor = "Prof. A, Prof. B",
+                roomId = "Aula T7",
+                campus = "MSA",
+            ),
+            ScheduleEntryDto(
+                year = 2,
+                channel = "FG2", // altro canale: deve essere escluso
+                dayOfWeek = 1,
+                startTime = "08:30",
+                endTime = "10:30",
+                course = "Sistemi Operativi",
+                professor = "Prof. X",
+                roomId = "T1",
+                campus = "MSA",
+            ),
+            ScheduleEntryDto(
+                year = 2,
+                channel = "FG1",
+                dayOfWeek = 2, // Martedì -> 2027-01-05 (prima di Venerdì)
+                startTime = "11:00",
+                endTime = "13:00",
+                course = "Geometria",
+                professor = "F. Cioffi",
+                roomId = "T7",
+                campus = "MSA",
+            ),
+        )
+
+        val ics = ContentHelpers.buildWeeklyScheduleIcs(
+            entries = entries,
+            year = 2,
+            channel = "FG1",
+            academicYear = "2026/2027",
+            today = monday,
+        )
+
+        assertTrue(ics.startsWith("BEGIN:VCALENDAR\r\n"))
+        assertTrue(ics.endsWith("END:VCALENDAR\r\n"))
+        // Verifica CRLF puro (nessun LF isolato)
+        assertFalse(ics.replace("\r\n", "").contains("\n"))
+        assertTrue(ics.contains("VERSION:2.0\r\n"))
+        assertTrue(ics.contains("RRULE:FREQ=WEEKLY;COUNT=14\r\n"))
+        assertFalse(ics.contains("Sistemi Operativi"))
+
+        // Verifica escape RFC 5545 (virgole, punto e virgola, backslash)
+        assertTrue(ics.contains("SUMMARY:Analisi\\, Algebra\\; Strutture\\\\Test\r\n"))
+        assertTrue(ics.contains("LOCATION:Aula T7\\, MSA\r\n"))
+        assertTrue(ics.contains("LOCATION:Aula A8\\, MSA\r\n"))
+        assertTrue(ics.contains("DESCRIPTION:Docente: Prof. A\\, Prof. B\\n2° Anno\\, canale FG1\\nA.A. 2026/2027\r\n"))
+
+        // Verifica ordine cronologico: Martedì 11:00 -> Venerdì 09:00 -> Venerdì 14:00
+        val idxTue = ics.indexOf("DTSTART;TZID=Europe/Rome:20270105T110000")
+        val idxFri9 = ics.indexOf("DTSTART;TZID=Europe/Rome:20270108T090000")
+        val idxFri14 = ics.indexOf("DTSTART;TZID=Europe/Rome:20270108T140000")
+        assertTrue(idxTue in 1 until idxFri9)
+        assertTrue(idxFri9 < idxFri14)
+        assertTrue(ics.contains("DTEND;TZID=Europe/Rome:20270108T110000"))
+        assertTrue(ics.contains("DTEND;TZID=Europe/Rome:20270108T160000"))
     }
 }

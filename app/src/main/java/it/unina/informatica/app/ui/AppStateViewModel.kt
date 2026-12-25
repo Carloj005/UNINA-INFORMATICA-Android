@@ -37,6 +37,7 @@ import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.widget.NextExamGlanceWidget
 import it.unina.informatica.app.widget.TodayScheduleGlanceWidget
+import it.unina.informatica.app.work.NotificationHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -428,6 +429,32 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun deleteOfflineFilesForCourse(course: String) {
+        viewModelScope.launch {
+            val removed = repo.deleteOfflineFilesForCourse(course)
+            if (removed > 0) {
+                _statusBanner.value = if (removed == 1) {
+                    "1 file offline di $course rimosso."
+                } else {
+                    "$removed file offline di $course rimossi."
+                }
+            }
+        }
+    }
+
+    fun clearAllOfflineFiles() {
+        viewModelScope.launch {
+            val removed = repo.clearAllOfflineFiles()
+            if (removed > 0) {
+                _statusBanner.value = if (removed == 1) {
+                    "1 file offline rimosso. Spazio liberato."
+                } else {
+                    "$removed file offline rimossi. Spazio liberato."
+                }
+            }
+        }
+    }
+
     fun saveExamGrade(courseName: String, cfu: Int, grade: Int, dateIso: String, isElective: Boolean) {
         viewModelScope.launch {
             repo.upsertExamRecord(courseName, cfu, grade, dateIso, isElective)
@@ -480,6 +507,14 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                     )
                     repo.recordStudySession(finished.courseName, finished.targetMinutes)
                     _statusBanner.value = "Sessione di ${finished.targetMinutes} min registrata per ${finished.courseName}!"
+                    NotificationHelper.postNotification(
+                        context = app,
+                        channelId = NotificationHelper.CHANNEL_STUDY,
+                        notificationId = 1005,
+                        title = "Sessione Pomodoro completata!",
+                        body = "${finished.targetMinutes} min registrati per ${finished.courseName}. Prenditi una pausa.",
+                        destination = "pomodoro",
+                    )
                     break
                 }
                 delay(250L)

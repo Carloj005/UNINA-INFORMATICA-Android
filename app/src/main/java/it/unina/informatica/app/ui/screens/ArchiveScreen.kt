@@ -31,12 +31,14 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +63,7 @@ import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.FullTextMatch
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.PillSegmentedControl
+import it.unina.informatica.app.ui.components.UninaActionPill
 import it.unina.informatica.app.ui.components.UninaDivider
 import it.unina.informatica.app.ui.components.UninaEmptyState
 import it.unina.informatica.app.ui.components.UninaFileIconTile
@@ -131,6 +134,8 @@ fun ArchiveScreen(
     onOpenFile: (CatalogFile, Int?) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onDeleteOffline: (String) -> Unit,
+    onDeleteOfflineCourse: (String) -> Unit = {},
+    onClearAllOffline: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var fullTextMode by rememberSaveable { mutableStateOf(false) }
@@ -144,6 +149,8 @@ fun ArchiveScreen(
     var groupByFolder by rememberSaveable { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
     var visibleLimit by rememberSaveable { mutableIntStateOf(80) }
+    var offlineCourseFilter by rememberSaveable { mutableStateOf("") }
+    var showClearOfflineDialog by remember { mutableStateOf(false) }
 
     val sortOrder = remember(sortOrderName) {
         ArchiveSortOrder.entries.firstOrNull { it.name == sortOrderName } ?: ArchiveSortOrder.DEFAULT
@@ -462,18 +469,93 @@ fun ArchiveScreen(
                             modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     } else {
+                        val offlineCourseStats = remember(offlineFiles) {
+                            offlineFiles
+                                .groupBy { it.course.ifBlank { "Altri file" } }
+                                .map { (courseName, list) ->
+                                    Triple(courseName, list.size, list.sumOf { it.sizeBytes })
+                                }
+                                .sortedByDescending { it.third }
+                        }
+                        LaunchedEffect(offlineCourseStats, offlineCourseFilter) {
+                            if (offlineCourseFilter.isNotBlank() &&
+                                offlineCourseStats.none { it.first == offlineCourseFilter }
+                            ) {
+                                offlineCourseFilter = ""
+                            }
+                        }
+                        val filteredOffline = remember(offlineFiles, offlineCourseFilter) {
+                            if (offlineCourseFilter.isBlank()) {
+                                offlineFiles
+                            } else {
+                                offlineFiles.filter { it.course.ifBlank { "Altri file" } == offlineCourseFilter }
+                            }
+                        }
                         val totalBytes = offlineFiles.sumOf { it.sizeBytes }
-                        Text(
-                            text = "${pluralIt(offlineFiles.size, "file salvato", "file salvati")}, ${ContentHelpers.formatBytes(totalBytes)} occupati",
-                            fontFamily = ArchivoFonts.body,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                        )
+                        val filteredBytes = filteredOffline.sumOf { it.sizeBytes }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${pluralIt(filteredOffline.size, "file salvato", "file salvati")} · ${ContentHelpers.formatBytes(filteredBytes)}",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (offlineCourseFilter.isNotBlank()) {
+                                    Text(
+                                        text = "Totale offline: ${ContentHelpers.formatBytes(totalBytes)}",
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            UninaActionPill(
+                                text = "Libera spazio",
+                                icon = Icons.Rounded.DeleteOutline,
+                                onClick = { showClearOfflineDialog = true },
+                            )
+                        }
+
+                        if (offlineCourseStats.size > 1) {
+                            Spacer(Modifier.height(10.dp))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                item(key = "__off_all__") {
+                                    UninaFilterChip(
+                                        label = "Tutti (${offlineFiles.size})",
+                                        selected = offlineCourseFilter.isBlank(),
+                                        onClick = { offlineCourseFilter = "" },
+                                    )
+                                }
+                                items(offlineCourseStats, key = { it.first }) { (courseName, _, bytes) ->
+                                    UninaFilterChip(
+                                        label = "${CoursePalette.shortName(courseName)} (${ContentHelpers.formatBytes(bytes)})",
+                                        selected = offlineCourseFilter == courseName,
+                                        onClick = {
+                                            offlineCourseFilter = if (offlineCourseFilter == courseName) "" else courseName
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
                         Spacer(Modifier.height(4.dp))
                         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
-                            itemsIndexed(offlineFiles, key = { _, off -> off.urlPath }) { idx, off ->
+                            itemsIndexed(filteredOffline, key = { _, off -> off.urlPath }) { idx, off ->
                                 val resolved = filesByPath[off.urlPath] ?: CatalogFile(
                                     urlPath = off.urlPath,
                                     name = off.fileName,
@@ -542,6 +624,61 @@ fun ArchiveScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+
+                        if (showClearOfflineDialog) {
+                            val selectedCourse = offlineCourseFilter
+                            val hasCourseFilter = selectedCourse.isNotBlank()
+                            val courseDbKey = if (selectedCourse == "Altri file") "" else selectedCourse
+                            val courseDisplay = if (selectedCourse == "Altri file") "Altri file" else CoursePalette.shortName(selectedCourse)
+                            AlertDialog(
+                                onDismissRequest = { showClearOfflineDialog = false },
+                                title = {
+                                    Text(
+                                        text = if (hasCourseFilter) {
+                                            "Rimuovere i file di $courseDisplay?"
+                                        } else {
+                                            "Liberare tutta la memoria offline?"
+                                        },
+                                        fontFamily = ArchivoFonts.displayWide,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = if (hasCourseFilter) {
+                                            "Verranno rimossi ${pluralIt(filteredOffline.size, "file", "file")} (${ContentHelpers.formatBytes(filteredBytes)}) salvati sul telefono per $selectedCourse. Preferiti e progressi di studio restano intatti."
+                                        } else {
+                                            "Verranno rimossi tutti i ${pluralIt(offlineFiles.size, "file salvato", "file salvati")} (${ContentHelpers.formatBytes(totalBytes)}) dal telefono. Preferiti e progressi di studio restano intatti."
+                                        },
+                                        fontFamily = ArchivoFonts.body,
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            showClearOfflineDialog = false
+                                            if (hasCourseFilter) {
+                                                onDeleteOfflineCourse(courseDbKey)
+                                                offlineCourseFilter = ""
+                                            } else {
+                                                onClearAllOffline()
+                                            }
+                                        },
+                                    ) {
+                                        Text(
+                                            text = if (hasCourseFilter) "Rimuovi gruppo" else "Rimuovi tutto",
+                                            color = LocalDesignColors.current.err,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showClearOfflineDialog = false }) {
+                                        Text("Annulla")
+                                    }
+                                },
+                            )
                         }
                     }
                 }

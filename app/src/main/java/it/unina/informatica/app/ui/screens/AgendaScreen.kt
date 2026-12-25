@@ -808,12 +808,35 @@ fun AgendaScreen(
                     .sortedBy { parseClockMinutes(it.startTime) }
             }
 
+            val exportSchedule: () -> Unit = {
+                val ics = ContentHelpers.buildWeeklyScheduleIcs(
+                    entries = schedule.entries,
+                    year = profile.year,
+                    channel = profile.channel,
+                    academicYear = schedule.academicYear,
+                )
+                SystemIntents.exportWeeklyScheduleIcs(
+                    context = context,
+                    icsContent = ics,
+                    fileName = "orario-unina-${profile.year}anno-${profile.channel.lowercase()}.ics",
+                )
+            }
+
             if (dayLessons.isEmpty()) {
                 UninaEmptyState(
                     icon = Icons.Rounded.EventAvailable,
                     title = "${ContentHelpers.dayOfWeekItalian(selectedDay)} libero",
                     subtitle = "Nessuna lezione per il ${profile.year}° anno, canale ${profile.channel}.",
                     modifier = Modifier.padding(horizontal = 20.dp),
+                    actions = {
+                        if (weekEntries.isNotEmpty()) {
+                            UninaPillButton(
+                                text = "Esporta orario (.ics)",
+                                icon = Icons.Rounded.CalendarMonth,
+                                onClick = exportSchedule,
+                            )
+                        }
+                    },
                 )
             } else {
                 LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
@@ -830,21 +853,30 @@ fun AgendaScreen(
                             showTopRail = idx > 0,
                             showBottomRail = idx < dayLessons.lastIndex,
                             onClick = { onOpenCourse(lesson.course) },
+                            onRoomClick = if (lesson.roomId.isNotBlank()) {
+                                { onOpenRoomOnMap(lesson.roomId) }
+                            } else {
+                                null
+                            },
                         )
                         if (gap >= 45) {
                             TimelineBreakRow(gapMinutes = gap)
                         }
                     }
-                    val firstRoom = dayLessons.first().roomId.replace("Aula ", "", ignoreCase = true).trim()
-                    val firstRoomId = dayLessons.first().roomId.ifBlank { firstRoom }
-                    if (firstRoom.isNotBlank()) {
-                        item {
-                            Spacer(Modifier.height(8.dp))
-                            UninaTextLink(
-                                text = "Trova l'aula $firstRoom",
-                                onClick = { onOpenRoomOnMap(firstRoomId) },
-                            )
-                        }
+                    item {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Tocca il badge di un'aula per vederla sulla mappa del campus.",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 13.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        UninaActionPill(
+                            text = "Esporta orario (.ics)",
+                            icon = Icons.Rounded.CalendarMonth,
+                            onClick = exportSchedule,
+                        )
                     }
                 }
             }

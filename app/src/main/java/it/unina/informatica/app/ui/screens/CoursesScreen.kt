@@ -69,8 +69,10 @@ import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.data.repository.ContentHelpers
+import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
 import it.unina.informatica.app.ui.components.CourseCfuBadge
 import it.unina.informatica.app.ui.components.HeroTranslucentButton
+import it.unina.informatica.app.ui.components.InfoBadge
 import it.unina.informatica.app.ui.components.SelectiveGitCloneSheet
 import it.unina.informatica.app.ui.components.StatusBarLightIconsEffect
 import it.unina.informatica.app.ui.components.SystemIntents
@@ -290,6 +292,7 @@ fun CourseDetailScreen(
     val cfu = CareerCalculator.parseCfu(course.cfu)
     var selectedCat by remember(course.name) { mutableStateOf("Tutti") }
     var selectedProf by remember(course.name) { mutableStateOf("Tutti") }
+    var includeOldRegExams by remember(course.name) { mutableStateOf(false) }
     var showGitCloneSheet by remember(course.name) { mutableStateOf(false) }
 
     val categoriesWithCount = remember(files) {
@@ -656,17 +659,45 @@ fun CourseDetailScreen(
             }
         }
 
-        // Appelli DIETI
-        val examsWithDates = courseExams.filter { it.dates.isNotEmpty() }.distinctBy { "${it.prof}|${it.dates.map { d -> d.iso }}" }
-        if (examsWithDates.isNotEmpty()) {
+        // Appelli DIETI (include voci note-only e separa Vecchio Regolamento)
+        val allDisplayExams = courseExams
+            .filter { it.dates.isNotEmpty() || it.note.isNotBlank() }
+            .distinctBy { "${it.regolamento}|${it.prof}|${it.channel}|${it.dates.map { d -> d.iso }}|${it.note}" }
+        val currentRegExams = allDisplayExams.filter {
+            ContentHelpers.matchesExamRegolamento(it.regolamento, ExamRegolamentoFilter.ATTUALI)
+        }
+        val oldRegExams = allDisplayExams.filter {
+            !ContentHelpers.matchesExamRegolamento(it.regolamento, ExamRegolamentoFilter.ATTUALI)
+        }
+        val displayedExams = when {
+            currentRegExams.isEmpty() -> oldRegExams
+            includeOldRegExams -> currentRegExams + oldRegExams
+            else -> currentRegExams
+        }
+        if (allDisplayExams.isNotEmpty()) {
             item {
                 Spacer(Modifier.height(14.dp))
                 UninaSectionHeader(
                     title = "Appelli",
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
+                if (oldRegExams.isNotEmpty() && currentRegExams.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        UninaFilterChip(
+                            label = "Vecchio Reg. (${oldRegExams.size})",
+                            selected = includeOldRegExams,
+                            onClick = { includeOldRegExams = !includeOldRegExams },
+                        )
+                    }
+                }
             }
-            itemsIndexed(examsWithDates, key = { idx, e -> "${e.id}_$idx" }) { idx, entry ->
+            itemsIndexed(displayedExams, key = { idx, e -> "${e.id}_${e.regolamento}_$idx" }) { idx, entry ->
+                val isOldReg = !ContentHelpers.matchesExamRegolamento(entry.regolamento, ExamRegolamentoFilter.ATTUALI)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -676,17 +707,24 @@ fun CourseDetailScreen(
                     Column(modifier = Modifier.padding(vertical = 18.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = entry.prof.ifBlank { course.name },
+                                text = entry.prof.ifBlank { entry.course.ifBlank { course.name } },
                                 fontFamily = ArchivoFonts.body,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.weight(1f),
                             )
+                            if (isOldReg) {
+                                InfoBadge(
+                                    text = "Vecchio Reg.",
+                                    containerColor = ext.tile,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             if (entry.channel.isNotBlank()) {
                                 Text(
                                     text = entry.channel,
@@ -711,18 +749,20 @@ fun CourseDetailScreen(
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            entry.dates.forEach { d ->
-                                val lbl = if (d.isTentative) "${formatIsoDayMonthShort(d.iso)} ⚠" else formatIsoDayMonthShort(d.iso)
-                                UninaActionPill(
-                                    text = lbl,
-                                    icon = Icons.Rounded.EventAvailable,
-                                    onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
-                                )
+                        if (entry.dates.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                entry.dates.forEach { d ->
+                                    val lbl = if (d.isTentative) "${formatIsoDayMonthShort(d.iso)} ⚠" else formatIsoDayMonthShort(d.iso)
+                                    UninaActionPill(
+                                        text = lbl,
+                                        icon = Icons.Rounded.EventAvailable,
+                                        onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
+                                    )
+                                }
                             }
                         }
                     }
