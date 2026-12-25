@@ -3,9 +3,12 @@ package it.unina.informatica.app.ui.screens
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -41,12 +44,16 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +68,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +125,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -183,6 +193,8 @@ fun FileViewerScreen(
     val barTitleColor = if (useDarkCanvas) Color(0xFFF1F5F9) else MaterialTheme.colorScheme.onBackground
     val barSubColor = if (useDarkCanvas) Color(0xFFA3B3C9) else MaterialTheme.colorScheme.onSurfaceVariant
     val activeAccent = if (useDarkCanvas) Color(0xFF60A5FA) else MaterialTheme.colorScheme.primary
+    val menuContainerColor = if (useDarkCanvas) DarkCanvasTile else MaterialTheme.colorScheme.surface
+    var overflowExpanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -197,59 +209,135 @@ fun FileViewerScreen(
             contentColor = barTitleColor,
             subtitleColor = barSubColor,
             actions = {
-                counterpart?.let { other ->
-                    val isTargetIt = other.urlPath.contains("/italiano/", true)
-                    IconButton(onClick = { onSwitchFile(other) }, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            Icons.Rounded.Translate,
-                            contentDescription = if (isTargetIt) "Versione Italiana" else "Versione Inglese",
-                            tint = barSubColor,
-                        )
-                    }
-                }
                 if (file.isPdf && localFile != null) {
-                    IconButton(onClick = { onTogglePdfDarkMode(!pdfDarkMode) }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { onTogglePdfDarkMode(!pdfDarkMode) }, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Rounded.DarkMode,
                             contentDescription = "Pagina scura",
                             tint = if (pdfDarkMode) Color(0xFF60A5FA) else barSubColor,
                         )
                     }
-                }
-                if (file.isCodeOrText && !codeTextToCopy.isNullOrBlank()) {
+                } else if (file.isCodeOrText && !codeTextToCopy.isNullOrBlank()) {
                     IconButton(
                         onClick = {
                             SystemIntents.copyToClipboard(context, file.name, codeTextToCopy.orEmpty(), "Testo copiato")
                         },
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Rounded.ContentCopy, "Copia il testo", tint = barSubColor)
                     }
                 }
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
                     Icon(
                         if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         contentDescription = if (isFavorite) "Rimuovi dai preferiti" else "Salva nei preferiti",
                         tint = if (isFavorite) activeAccent else barSubColor,
                     )
                 }
-                IconButton(
-                    onClick = { SystemIntents.openCustomTab(context, file.githubBlobUrl) },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Apri su GitHub", tint = barSubColor)
-                }
-                IconButton(
-                    onClick = {
-                        SystemIntents.shareText(
-                            context,
-                            file.name,
-                            "${file.name} (${file.course})\n${file.webPortalShareUrl}"
+                Box {
+                    IconButton(onClick = { overflowExpanded = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = "Altre opzioni",
+                            tint = barSubColor,
                         )
-                    },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(Icons.Rounded.Share, "Condividi", tint = barSubColor)
+                    }
+                    DropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                        containerColor = menuContainerColor,
+                        shape = RoundedCornerShape(20.dp),
+                    ) {
+                        localFile?.let { readyFile ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Apri con un'altra app",
+                                        fontFamily = ArchivoFonts.body,
+                                        color = barTitleColor,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = activeAccent)
+                                },
+                                onClick = {
+                                    overflowExpanded = false
+                                    SystemIntents.openLocalFileExternal(context, readyFile, file.name)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Condividi file",
+                                        fontFamily = ArchivoFonts.body,
+                                        color = barTitleColor,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Share, null, tint = barSubColor)
+                                },
+                                onClick = {
+                                    overflowExpanded = false
+                                    SystemIntents.shareLocalFile(context, readyFile, file.name)
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Condividi link",
+                                    fontFamily = ArchivoFonts.body,
+                                    color = barTitleColor,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Link, null, tint = barSubColor)
+                            },
+                            onClick = {
+                                overflowExpanded = false
+                                SystemIntents.shareText(
+                                    context,
+                                    file.name,
+                                    "${file.name} (${file.course})\n${file.webPortalShareUrl}",
+                                )
+                            },
+                        )
+                        counterpart?.let { other ->
+                            val isTargetIt = other.urlPath.contains("/italiano/", true)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (isTargetIt) "Versione Italiana" else "Versione Inglese",
+                                        fontFamily = ArchivoFonts.body,
+                                        color = barTitleColor,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Translate, null, tint = barSubColor)
+                                },
+                                onClick = {
+                                    overflowExpanded = false
+                                    onSwitchFile(other)
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Apri su GitHub",
+                                    fontFamily = ArchivoFonts.body,
+                                    color = barTitleColor,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Code, null, tint = barSubColor)
+                            },
+                            onClick = {
+                                overflowExpanded = false
+                                SystemIntents.openCustomTab(context, file.githubBlobUrl)
+                            },
+                        )
+                    }
                 }
             },
         )
@@ -390,19 +478,36 @@ fun FileViewerScreen(
                 }
 
                 else -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         UninaEmptyState(
                             icon = fileIconFor(file.ext),
                             title = "File salvato offline",
-                            subtitle = "Dimensione: ${ContentHelpers.formatBytes(localFile!!.length())}. Aprilo nel browser o su GitHub.",
+                            subtitle = "Dimensione: ${ContentHelpers.formatBytes(localFile!!.length())}. Aprilo con un'app del telefono o su GitHub.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         ) {
-                            UninaPillButton(
-                                text = "Apri su GitHub",
-                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                                primary = true,
-                                onClick = { SystemIntents.openCustomTab(context, file.githubBlobUrl) },
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                            )
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                UninaPillButton(
+                                    text = "Apri con un'altra app",
+                                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    primary = true,
+                                    onClick = { SystemIntents.openLocalFileExternal(context, localFile!!, file.name) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                UninaPillButton(
+                                    text = "Apri su GitHub",
+                                    icon = Icons.Rounded.Code,
+                                    onClick = { SystemIntents.openCustomTab(context, file.githubBlobUrl) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
@@ -426,6 +531,7 @@ private fun NativePdfViewer(
     var pfd by remember(pdfFile.absolutePath) { mutableStateOf<ParcelFileDescriptor?>(null) }
     var pageCount by remember(pdfFile.absolutePath) { mutableIntStateOf(0) }
     var currentPage by remember(pdfFile.absolutePath) { mutableIntStateOf((initialPage ?: 0).coerceAtLeast(0)) }
+    var draggingPage by remember(pdfFile.absolutePath) { mutableStateOf<Float?>(null) }
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var renderError by remember(pdfFile.absolutePath) { mutableStateOf<String?>(null) }
     var scale by remember { mutableFloatStateOf(1f) }
@@ -547,12 +653,48 @@ private fun NativePdfViewer(
             }
         }
 
+        val swipeEnabled by rememberUpdatedState(scale <= 1.05f && pageCount > 1)
+        val curPageState by rememberUpdatedState(currentPage)
+        val pageCountState by rememberUpdatedState(pageCount)
+
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .background(canvasBg)
                 .transformable(transformState)
+                .pointerInput(pdfFile.absolutePath) {
+                    val thresholdPx = 80.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!swipeEnabled) return@awaitEachGesture
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var multiTouch = false
+                        var prevPos = down.position
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.size > 1) {
+                                multiTouch = true
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            totalDx += change.position.x - prevPos.x
+                            totalDy += change.position.y - prevPos.y
+                            prevPos = change.position
+                        }
+                        if (!multiTouch && swipeEnabled && abs(totalDx) > thresholdPx && abs(totalDx) > abs(totalDy) * 1.4f) {
+                            if (totalDx < 0f && curPageState < pageCountState - 1) {
+                                draggingPage = null
+                                currentPage = curPageState + 1
+                            } else if (totalDx > 0f && curPageState > 0) {
+                                draggingPage = null
+                                currentPage = curPageState - 1
+                            }
+                        }
+                    }
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = {
@@ -606,7 +748,8 @@ private fun NativePdfViewer(
             }
         }
 
-        // Controlli pagina & zoom puliti (.ctl)
+        // Controlli pagina & zoom puliti (.ctl) con scrubbing fluido (commit su onValueChangeFinished)
+        val displayedPage = draggingPage?.roundToInt()?.coerceIn(0, (pageCount - 1).coerceAtLeast(0)) ?: currentPage
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -616,8 +759,14 @@ private fun NativePdfViewer(
         ) {
             if (pageCount > 1) {
                 Slider(
-                    value = currentPage.toFloat(),
-                    onValueChange = { currentPage = it.roundToInt().coerceIn(0, pageCount - 1) },
+                    value = draggingPage ?: currentPage.toFloat(),
+                    onValueChange = { draggingPage = it },
+                    onValueChangeFinished = {
+                        draggingPage?.roundToInt()?.coerceIn(0, (pageCount - 1).coerceAtLeast(0))?.let { target ->
+                            currentPage = target
+                        }
+                        draggingPage = null
+                    },
                     valueRange = 0f..(pageCount - 1).toFloat(),
                     colors = SliderDefaults.colors(
                         thumbColor = barAccent,
@@ -632,7 +781,13 @@ private fun NativePdfViewer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (currentPage > 0) currentPage-- }, enabled = currentPage > 0) {
+                    IconButton(
+                        onClick = {
+                            draggingPage = null
+                            if (currentPage > 0) currentPage--
+                        },
+                        enabled = currentPage > 0,
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.NavigateBefore,
                             "Pagina precedente",
@@ -640,14 +795,20 @@ private fun NativePdfViewer(
                         )
                     }
                     Text(
-                        text = "${currentPage + 1} di ${pageCount.coerceAtLeast(1)}",
+                        text = "${displayedPage + 1} di ${pageCount.coerceAtLeast(1)}",
                         fontFamily = ArchivoFonts.body,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         color = barFg,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
-                    IconButton(onClick = { if (currentPage < pageCount - 1) currentPage++ }, enabled = currentPage < pageCount - 1) {
+                    IconButton(
+                        onClick = {
+                            draggingPage = null
+                            if (currentPage < pageCount - 1) currentPage++
+                        },
+                        enabled = currentPage < pageCount - 1,
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.NavigateNext,
                             "Pagina successiva",
@@ -980,17 +1141,27 @@ private val BINARY_ZIP_EXTS = setOf(
 
 @Composable
 private fun InAppZipExplorer(zipFile: File) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var entries by remember(zipFile.absolutePath) { mutableStateOf<List<ZipEntryPreview>>(emptyList()) }
     var selectedEntry by remember(zipFile.absolutePath) { mutableStateOf<ZipEntryPreview?>(null) }
     var entryText by remember { mutableStateOf("") }
     var entryIsBinary by remember { mutableStateOf(false) }
+    var extractingEntry by remember { mutableStateOf(false) }
+    var extractError by remember { mutableStateOf<String?>(null) }
     val isDark = LocalIsDarkTheme.current
+
+    BackHandler(enabled = selectedEntry != null) {
+        selectedEntry = null
+    }
 
     LaunchedEffect(zipFile.absolutePath) {
         entries = withContext(Dispatchers.IO) { ContentHelpers.listZipEntries(zipFile) }
     }
 
     LaunchedEffect(selectedEntry) {
+        extractError = null
+        extractingEntry = false
         val target = selectedEntry ?: return@LaunchedEffect
         val ext = target.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".${it.lowercase()}" else "" }
         if (ext in BINARY_ZIP_EXTS) {
@@ -1006,6 +1177,7 @@ private fun InAppZipExplorer(zipFile: File) {
 
     if (selectedEntry != null) {
         val cur = selectedEntry!!
+        val leafName = cur.path.substringAfterLast('/')
         val ext = cur.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".${it.lowercase()}" else ".txt" }
         Column(
             modifier = Modifier
@@ -1024,7 +1196,7 @@ private fun InAppZipExplorer(zipFile: File) {
                     onClick = { selectedEntry = null },
                 )
                 Text(
-                    text = cur.path.substringAfterLast('/'),
+                    text = leafName,
                     fontFamily = ArchivoFonts.body,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
@@ -1035,12 +1207,43 @@ private fun InAppZipExplorer(zipFile: File) {
                 )
             }
             if (entryIsBinary) {
+                val sizePart = if (cur.size > 0L) " (${ContentHelpers.formatBytes(cur.size)})" else ""
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     UninaEmptyState(
                         icon = fileIconFor(ext),
                         title = "Anteprima testuale non disponibile",
-                        subtitle = "Anteprima testuale non disponibile per questo formato binario (${ext.uppercase().trimStart('.')}).",
-                    )
+                        subtitle = extractError
+                            ?: "Formato ${ext.uppercase().trimStart('.')}$sizePart. Puoi estrarre questo singolo file e aprirlo con un'altra app.",
+                    ) {
+                        UninaPillButton(
+                            text = if (extractingEntry) "Estrazione in corso..." else "Apri con un'altra app",
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            primary = true,
+                            enabled = !extractingEntry,
+                            onClick = {
+                                extractingEntry = true
+                                extractError = null
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            ContentHelpers.extractSingleZipEntry(
+                                                zipFile = zipFile,
+                                                targetPath = cur.path,
+                                                destDir = File(context.cacheDir, "exports"),
+                                            )
+                                        }
+                                    }
+                                    extractingEntry = false
+                                    result.onSuccess { extracted ->
+                                        SystemIntents.openLocalFileExternal(context, extracted, leafName)
+                                    }.onFailure { err ->
+                                        extractError = err.message ?: "Impossibile estrarre il file dallo ZIP."
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             } else {
                 Box(
@@ -1106,7 +1309,7 @@ private fun InAppZipExplorer(zipFile: File) {
                             )
                             val sub = listOfNotNull(
                                 folder.takeIf { it.isNotBlank() }?.split('/')?.takeLast(2)?.joinToString("/"),
-                                if (!item.isDirectory) ContentHelpers.formatBytes(item.size) else null,
+                                if (!item.isDirectory && item.size > 0L) ContentHelpers.formatBytes(item.size) else null,
                             ).joinToString(", ")
                             if (sub.isNotBlank()) {
                                 Text(
@@ -1153,6 +1356,10 @@ private fun ZoomableLocalImage(
         siblingImages.indexOfFirst { it.urlPath == currentFile?.urlPath }
     }
     val hasGallery = siblingImages.size > 1 && currentIdx >= 0 && onSwitchFile != null
+    val gallerySwipeEnabled by rememberUpdatedState(scale <= 1.05f && hasGallery)
+    val curGalleryIdx by rememberUpdatedState(currentIdx)
+    val curSiblings by rememberUpdatedState(siblingImages)
+    val curSwitchFile by rememberUpdatedState(onSwitchFile)
 
     Column(modifier = Modifier.fillMaxSize().background(DarkCanvasBg)) {
         Box(
@@ -1160,6 +1367,41 @@ private fun ZoomableLocalImage(
                 .weight(1f)
                 .fillMaxWidth()
                 .transformable(state)
+                .pointerInput(localFile.absolutePath) {
+                    val thresholdPx = 80.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!gallerySwipeEnabled) return@awaitEachGesture
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var multiTouch = false
+                        var prevPos = down.position
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.size > 1) {
+                                multiTouch = true
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            totalDx += change.position.x - prevPos.x
+                            totalDy += change.position.y - prevPos.y
+                            prevPos = change.position
+                        }
+                        if (!multiTouch && gallerySwipeEnabled && abs(totalDx) > thresholdPx && abs(totalDx) > abs(totalDy) * 1.4f) {
+                            val idx = curGalleryIdx
+                            val list = curSiblings
+                            val cb = curSwitchFile
+                            if (cb != null && idx >= 0) {
+                                if (totalDx < 0f && idx < list.lastIndex) {
+                                    cb(list[idx + 1])
+                                } else if (totalDx > 0f && idx > 0) {
+                                    cb(list[idx - 1])
+                                }
+                            }
+                        }
+                    }
+                }
                 .pointerInput(localFile.absolutePath) {
                     detectTapGestures(
                         onDoubleTap = {

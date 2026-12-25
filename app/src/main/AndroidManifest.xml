@@ -9,7 +9,7 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
-            <data android:mimeType="text/calendar" />
+            <data android:mimeType="*/*" />
         </intent>
     </queries>
 

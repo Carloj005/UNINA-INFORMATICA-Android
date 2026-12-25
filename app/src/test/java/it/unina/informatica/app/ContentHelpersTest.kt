@@ -16,9 +16,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.time.LocalDate
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ContentHelpersTest {
 
@@ -575,5 +580,85 @@ class ContentHelpersTest {
         assertEquals(2, ContentHelpers.prevFlashcardIndex(0, activeDeckSize = 3))
         assertEquals(0, ContentHelpers.prevFlashcardIndex(1, activeDeckSize = 3))
         assertEquals(0, ContentHelpers.prevFlashcardIndex(0, activeDeckSize = 1))
+    }
+
+    @Test
+    fun resolvesMimeTypesForCommonExtensionsAndFallback() {
+        assertEquals("application/pdf", ContentHelpers.mimeTypeForExtension(".pdf"))
+        assertEquals("application/pdf", ContentHelpers.mimeTypeForExtension("PDF"))
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ContentHelpers.mimeTypeForExtension(".docx"),
+        )
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ContentHelpers.mimeTypeForExtension(".pptx"),
+        )
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ContentHelpers.mimeTypeForExtension(".xlsx"),
+        )
+        assertEquals("application/vnd.oasis.opendocument.text", ContentHelpers.mimeTypeForExtension(".odt"))
+        assertEquals("application/vnd.oasis.opendocument.presentation", ContentHelpers.mimeTypeForExtension(".odp"))
+        assertEquals("application/vnd.oasis.opendocument.spreadsheet", ContentHelpers.mimeTypeForExtension(".ods"))
+        assertEquals("application/zip", ContentHelpers.mimeTypeForExtension(".zip"))
+        assertEquals("text/markdown", ContentHelpers.mimeTypeForExtension(".md"))
+        assertEquals("text/plain", ContentHelpers.mimeTypeForExtension(".txt"))
+        assertEquals("text/plain", ContentHelpers.mimeTypeForExtension(".c"))
+        assertEquals("image/png", ContentHelpers.mimeTypeForExtension(".png"))
+        assertEquals("image/jpeg", ContentHelpers.mimeTypeForExtension(".jpg"))
+        assertEquals("application/octet-stream", ContentHelpers.mimeTypeForExtension(".unknownext"))
+        assertEquals("application/octet-stream", ContentHelpers.mimeTypeForExtension(""))
+    }
+
+    @Test
+    fun extractsSingleZipEntrySafelyAndBlocksZipSlipAndOversize() {
+        val tempRoot = Files.createTempDirectory("unina_zip_test").toFile()
+        try {
+            val zipFile = File(tempRoot, "sample.zip")
+            ZipOutputStream(zipFile.outputStream().buffered()).use { zos ->
+                zos.putNextEntry(ZipEntry("docs/traccia.pdf"))
+                zos.write("%PDF-1.4 sample".toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+
+                zos.putNextEntry(ZipEntry("../evil.txt"))
+                zos.write("escape".toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+
+                zos.putNextEntry(ZipEntry("docs/big.bin"))
+                zos.write(ByteArray(2048) { 0x42 })
+                zos.closeEntry()
+            }
+
+            val listed = ContentHelpers.listZipEntries(zipFile)
+            val listedPdf = listed.firstOrNull { it.path == "docs/traccia.pdf" }
+            assertNotNull(listedPdf)
+            assertEquals("%PDF-1.4 sample".toByteArray(Charsets.UTF_8).size.toLong(), listedPdf!!.size)
+
+            val destDir = File(tempRoot, "exports")
+            val extracted = ContentHelpers.extractSingleZipEntry(zipFile, "docs/traccia.pdf", destDir)
+            assertTrue(extracted.exists())
+            assertEquals("traccia.pdf", extracted.name)
+            assertEquals("%PDF-1.4 sample", extracted.readText(Charsets.UTF_8))
+            assertTrue(extracted.canonicalPath.startsWith(destDir.canonicalPath + File.separator))
+
+            // Blocco Zip-Slip (percorso con .. o assoluto)
+            assertThrows(IllegalArgumentException::class.java) {
+                ContentHelpers.extractSingleZipEntry(zipFile, "../evil.txt", destDir)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ContentHelpers.extractSingleZipEntry(zipFile, "docs/../../evil.txt", destDir)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ContentHelpers.extractSingleZipEntry(zipFile, "/etc/passwd", destDir)
+            }
+
+            // Blocco superamento maxBytes
+            assertThrows(IllegalArgumentException::class.java) {
+                ContentHelpers.extractSingleZipEntry(zipFile, "docs/big.bin", destDir, maxBytes = 1024L)
+            }
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

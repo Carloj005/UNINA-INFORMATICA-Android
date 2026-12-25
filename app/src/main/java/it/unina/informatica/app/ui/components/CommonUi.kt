@@ -17,6 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +93,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -276,6 +283,58 @@ object SystemIntents {
             }
         }.onFailure {
             Toast.makeText(context, "Impossibile esportare il file calendario (.ics).", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openLocalFileExternal(
+        context: Context,
+        localFile: File,
+        displayName: String = localFile.name,
+    ) {
+        val rawName = displayName.ifBlank { localFile.name }
+        val ext = rawName.substringAfterLast('.', localFile.extension).let {
+            if (it.isNotBlank()) ".$it" else ""
+        }
+        val mime = ContentHelpers.mimeTypeForExtension(ext)
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", localFile)
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (viewIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(Intent.createChooser(viewIntent, "Apri con"))
+            } else {
+                shareLocalFile(context, localFile, rawName, mime)
+            }
+        }.onFailure {
+            Toast.makeText(context, "Impossibile aprire il file con un'altra app.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shareLocalFile(
+        context: Context,
+        localFile: File,
+        title: String = localFile.name,
+        mimeOverride: String? = null,
+    ) {
+        val rawName = title.ifBlank { localFile.name }
+        val ext = rawName.substringAfterLast('.', localFile.extension).let {
+            if (it.isNotBlank()) ".$it" else ""
+        }
+        val mime = mimeOverride ?: ContentHelpers.mimeTypeForExtension(ext)
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", localFile)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, rawName)
+                clipData = ClipData.newRawUri(rawName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Condividi file"))
+        }.onFailure {
+            Toast.makeText(context, "Impossibile condividere il file locale.", Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -537,7 +596,9 @@ fun UninaSectionHeader(
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
         )
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
@@ -565,7 +626,8 @@ fun PillSegmentedControl(
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
             .background(ext.tile)
-            .padding(pad),
+            .padding(pad)
+            .selectableGroup(),
     ) {
         options.forEachIndexed { idx, label ->
             val selected = idx == selectedIndex
@@ -575,7 +637,11 @@ fun PillSegmentedControl(
                     .height(btnHeight)
                     .clip(RoundedCornerShape(22.dp))
                     .background(if (selected) activeBg else Color.Transparent)
-                    .clickable { onSelect(idx) }
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = { onSelect(idx) },
+                    )
                     .padding(horizontal = if (compact) 2.dp else 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -610,7 +676,8 @@ fun UninaFilterChip(
             .height(42.dp)
             .clip(RoundedCornerShape(21.dp))
             .background(bg)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -710,7 +777,7 @@ fun UninaPillButton(
             .height(54.dp)
             .clip(RoundedCornerShape(27.dp))
             .background(bg)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -744,7 +811,7 @@ fun UninaActionPill(
             .height(42.dp)
             .clip(RoundedCornerShape(21.dp))
             .background(ext.tile)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -775,7 +842,7 @@ fun UninaTextLink(
         modifier = modifier
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -845,7 +912,11 @@ fun UninaCheckbox(
         modifier = modifier
             .size(44.dp)
             .clip(CircleShape)
-            .clickable(onClick = onToggle),
+            .toggleable(
+                value = checked,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -914,7 +985,11 @@ fun UninaSwitchRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onCheckedChange(!checked) }
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                )
                 .padding(vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),

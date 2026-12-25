@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 enum class GitCloneOs(val label: String) {
@@ -269,17 +270,38 @@ object ContentHelpers {
 
     fun listZipEntries(zipFile: File): List<ZipEntryPreview> {
         val out = mutableListOf<ZipEntryPreview>()
-        ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
-            while (true) {
-                val entry = zis.nextEntry ?: break
-                if (!entry.name.startsWith("__MACOSX/") && !entry.name.endsWith(".DS_Store")) {
-                    out += ZipEntryPreview(
-                        path = entry.name.trimEnd('/'),
-                        size = entry.size.coerceAtLeast(0L),
-                        isDirectory = entry.isDirectory,
-                    )
+        // Usa ZipFile (legge la Central Directory con dimensioni reali anche per ZIP con data descriptor)
+        val usedZipFile = runCatching {
+            ZipFile(zipFile).use { zf ->
+                val entries = zf.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (!entry.name.startsWith("__MACOSX/") && !entry.name.endsWith(".DS_Store")) {
+                        out += ZipEntryPreview(
+                            path = entry.name.trimEnd('/'),
+                            size = entry.size.coerceAtLeast(0L),
+                            isDirectory = entry.isDirectory,
+                        )
+                    }
                 }
-                zis.closeEntry()
+            }
+            true
+        }.getOrDefault(false)
+
+        if (!usedZipFile) {
+            out.clear()
+            ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    if (!entry.name.startsWith("__MACOSX/") && !entry.name.endsWith(".DS_Store")) {
+                        out += ZipEntryPreview(
+                            path = entry.name.trimEnd('/'),
+                            size = entry.size.coerceAtLeast(0L),
+                            isDirectory = entry.isDirectory,
+                        )
+                    }
+                    zis.closeEntry()
+                }
             }
         }
         return out.sortedWith(compareBy<ZipEntryPreview> { !it.isDirectory }.thenBy { it.path.lowercase() })
@@ -298,6 +320,118 @@ object ContentHelpers {
             }
         }
         return "File non trovato nell'archivio ZIP."
+    }
+
+    /**
+     * Restituisce il MIME type appropriato per l'estensione di un file locale (per FileProvider / ACTION_VIEW).
+     */
+    fun mimeTypeForExtension(ext: String): String {
+        val normalized = ext.trim().lowercase(Locale.ROOT).let {
+            when {
+                it.isEmpty() -> ""
+                it.startsWith(".") -> it
+                else -> ".$it"
+            }
+        }
+        return when (normalized) {
+            ".pdf" -> "application/pdf"
+            ".doc" -> "application/msword"
+            ".docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ".ppt" -> "application/vnd.ms-powerpoint"
+            ".pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            ".xls" -> "application/vnd.ms-excel"
+            ".xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ".odt" -> "application/vnd.oasis.opendocument.text"
+            ".odp" -> "application/vnd.oasis.opendocument.presentation"
+            ".ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+            ".zip" -> "application/zip"
+            ".ics" -> "text/calendar"
+            ".png" -> "image/png"
+            ".jpg", ".jpeg" -> "image/jpeg"
+            ".webp" -> "image/webp"
+            ".gif" -> "image/gif"
+            ".bmp" -> "image/bmp"
+            ".svg" -> "image/svg+xml"
+            ".md", ".markdown" -> "text/markdown"
+            ".csv" -> "text/csv"
+            ".html", ".htm" -> "text/html"
+            ".json" -> "application/json"
+            ".xml" -> "application/xml"
+            ".txt", ".c", ".h", ".cpp", ".hpp", ".cc", ".java", ".kt", ".py",
+            ".js", ".ts", ".sql", ".sh", ".css", ".tex", ".lisp", ".lsp",
+            ".cl", ".pro", ".pl", ".asm", ".s", ".yaml", ".yml", ".ini", ".cfg" -> "text/plain"
+            else -> "application/octet-stream"
+        }
+    }
+
+    /**
+     * Estrae in sicurezza una SINGOLA entry di uno ZIP dentro `destDir`, con protezione anti Zip-Slip
+     * e limite di dimensione (default 50 MB).
+     */
+    fun extractSingleZipEntry(
+        zipFile: File,
+        targetPath: String,
+        destDir: File,
+        maxBytes: Long = 50L * 1024L * 1024L,
+    ): File {
+        val cleanTarget = targetPath.trim().trimEnd('/')
+        require(isSafeZipEntryPath(cleanTarget)) { "Percorso ZIP non sicuro: $targetPath" }
+
+        destDir.mkdirs()
+        val canonicalDir = destDir.canonicalPath
+        val rawLeaf = cleanTarget.substringAfterLast('/').substringAfterLast('\\')
+        val safeLeaf = rawLeaf
+            .replace(Regex("""[^\p{L}\p{N}._\-() ]+"""), "_")
+            .trim()
+            .ifBlank { "allegato" }
+        val outFile = File(destDir, safeLeaf)
+        require(outFile.canonicalPath.startsWith("$canonicalDir${File.separator}")) {
+            "Percorso di estrazione non valido (Zip-Slip)."
+        }
+
+        ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val entryPath = entry.name.trimEnd('/')
+                if (entryPath == cleanTarget) {
+                    require(!entry.isDirectory) { "L'elemento selezionato è una cartella." }
+                    require(isSafeZipEntryPath(entry.name)) { "Entry ZIP non sicura: ${entry.name}" }
+                    if (entry.size > maxBytes) {
+                        throw IllegalArgumentException("File nello ZIP troppo grande (limite ${formatBytes(maxBytes)}).")
+                    }
+                    var totalWritten = 0L
+                    val buf = ByteArray(8192)
+                    try {
+                        outFile.outputStream().buffered().use { out ->
+                            while (true) {
+                                val read = zis.read(buf)
+                                if (read <= 0) break
+                                totalWritten += read
+                                if (totalWritten > maxBytes) {
+                                    throw IllegalArgumentException("File nello ZIP troppo grande (limite ${formatBytes(maxBytes)}).")
+                                }
+                                out.write(buf, 0, read)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runCatching { outFile.delete() }
+                        throw e
+                    }
+                    zis.closeEntry()
+                    return outFile
+                }
+                zis.closeEntry()
+            }
+        }
+        throw IllegalArgumentException("File non trovato nell'archivio ZIP.")
+    }
+
+    internal fun isSafeZipEntryPath(rawPath: String): Boolean {
+        if (rawPath.isBlank() || rawPath.contains('\u0000')) return false
+        if (rawPath.startsWith("/") || rawPath.startsWith("\\")) return false
+        if (Regex("""^[A-Za-z]:""").containsMatchIn(rawPath)) return false
+        val segments = rawPath.split('/', '\\')
+        return segments.none { it == ".." }
     }
 
     fun hasNewerRelease(release: AppReleasePayload, currentVersionCode: Int): Boolean {

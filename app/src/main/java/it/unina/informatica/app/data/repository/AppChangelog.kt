@@ -18,6 +18,33 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10203 to ReleaseChangelog(
+            versionCode = 10203,
+            versionName = "1.2.3-beta",
+            subtitle = "Viewer più fluido, apertura in app esterne, quiz orale e propedeuticità più precisi",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Apri e condividi i file offline",
+                    detail = "Apri PDF, slide Office e file dentro gli ZIP con le app del telefono e condividi direttamente i file salvati da una barra più pulita.",
+                ),
+                ChangelogHighlight(
+                    title = "PDF e galleria foto più fluidi",
+                    detail = "Sfoglia le pagine dei PDF e le foto d'esame con uno swipe orizzontale e sposta il cursore pagina senza scatti.",
+                ),
+                ChangelogHighlight(
+                    title = "Quiz orale migliorato",
+                    detail = "Aggiunti Precedente e Mescola e corretto il ripasso in modalità Da ripassare per non saltare nessuna domanda.",
+                ),
+                ChangelogHighlight(
+                    title = "Propedeuticità e mappe più affidabili",
+                    detail = "Prerequisiti esatti e date d'esame del Nuovo Regolamento; mappe campus con avviso offline e pulsante Riprova.",
+                ),
+                ChangelogHighlight(
+                    title = "Backup sicuro e accessibilità",
+                    detail = "Ripristino backup atomico, migliore supporto a TalkBack e schermata iniziale chiara anche senza connessione.",
+                ),
+            ),
+        ),
         10202 to ReleaseChangelog(
             versionCode = 10202,
             versionName = "1.2.2-beta",
