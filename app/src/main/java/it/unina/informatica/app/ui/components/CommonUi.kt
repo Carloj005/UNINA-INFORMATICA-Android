@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.CalendarContract
+import android.view.Window
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
@@ -432,6 +434,12 @@ fun semesterLabelIt(raw: String): String {
     return if (s.contains("semestre", ignoreCase = true)) s else "$s semestre"
 }
 
+tailrec fun Context.findActivityWindow(): Window? = when (this) {
+    is Activity -> window
+    is ContextWrapper -> baseContext.findActivityWindow()
+    else -> null
+}
+
 /**
  * Imposta temporaneamente icone chiare o scure nella status bar (e opzionalmente nella navigation bar)
  * per schermate full-bleed colorate/scure, ripristinando automaticamente il tema corrente alla chiusura.
@@ -444,7 +452,7 @@ fun StatusBarLightIconsEffect(
     val view = LocalView.current
     val isDark = LocalIsDarkTheme.current
     DisposableEffect(view, lightIcons, applyNavBar, isDark) {
-        val window = (view.context as? Activity)?.window
+        val window = view.context.findActivityWindow()
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.isAppearanceLightStatusBars = !lightIcons
         if (applyNavBar) {
@@ -1101,11 +1109,11 @@ fun UninaEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 56.dp),
+            .padding(horizontal = 20.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(48.dp))
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             fontFamily = ArchivoFonts.displayWide,
@@ -1125,7 +1133,7 @@ fun UninaEmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (actions != null) {
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(22.dp))
             actions()
         }
     }

@@ -1,6 +1,5 @@
 package it.unina.informatica.app.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import it.unina.informatica.app.R
 import it.unina.informatica.app.data.model.ThemeMode
+import it.unina.informatica.app.ui.components.findActivityWindow
 
 // Palette Design System UNINA Informatica (Michela Della Gatta)
 val UninaBlue = Color(0xFF1D4ED8)
@@ -509,7 +509,7 @@ fun UninaTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         DisposableEffect(view, isDark) {
-            val window = (view.context as? Activity)?.window
+            val window = view.context.findActivityWindow()
             if (window != null) {
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDark
                 WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !isDark

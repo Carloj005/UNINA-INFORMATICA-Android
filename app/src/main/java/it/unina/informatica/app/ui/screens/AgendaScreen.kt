@@ -177,7 +177,7 @@ fun AgendaScreen(
 
     // Stato Orario
     var selectedDay by rememberSaveable {
-        mutableIntStateOf(ContentHelpers.todayDayNumber().coerceIn(1, 5))
+        mutableIntStateOf(ContentHelpers.defaultScheduleDay())
     }
 
     val realEntries = remember(calendar) {

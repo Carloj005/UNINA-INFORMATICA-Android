@@ -497,7 +497,10 @@ fun FileViewerScreen(
                 }
 
                 file.isZip -> {
-                    InAppZipExplorer(zipFile = localFile!!)
+                    InAppZipExplorer(
+                        zipFile = localFile!!,
+                        displayFileName = file.name,
+                    )
                 }
 
                 file.isImage -> {
@@ -512,6 +515,7 @@ fun FileViewerScreen(
                 file.isCodeOrText -> {
                     CodeAndMarkdownViewer(
                         textFile = localFile!!,
+                        displayFileName = file.name,
                         ext = file.ext,
                         searchOpen = textSearchOpen,
                         onCloseSearch = { textSearchOpen = false },
@@ -1023,6 +1027,7 @@ private fun NativePdfViewer(
 @Composable
 private fun CodeAndMarkdownViewer(
     textFile: File,
+    displayFileName: String = textFile.name,
     ext: String,
     searchOpen: Boolean = false,
     onCloseSearch: () -> Unit = {},
@@ -1034,6 +1039,8 @@ private fun CodeAndMarkdownViewer(
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     var rawText by remember(textFile.absolutePath) { mutableStateOf("") }
+    var isTruncated by remember(textFile.absolutePath) { mutableStateOf(false) }
+    var loadError by remember(textFile.absolutePath) { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable(textFile.absolutePath) { mutableStateOf("") }
     var activeMatchIdx by rememberSaveable(textFile.absolutePath) { mutableIntStateOf(0) }
     var textLayout by remember(textFile.absolutePath) { mutableStateOf<TextLayoutResult?>(null) }
@@ -1044,13 +1051,24 @@ private fun CodeAndMarkdownViewer(
     }
 
     LaunchedEffect(textFile.absolutePath) {
-        val loaded = withContext(Dispatchers.IO) {
-            val bytes = textFile.readBytes()
-            val max = 300 * 1024
-            String(if (bytes.size > max) bytes.copyOf(max) else bytes, Charsets.UTF_8)
+        loadError = null
+        val res = withContext(Dispatchers.IO) {
+            runCatching {
+                textFile.inputStream().buffered().use {
+                    ContentHelpers.readBoundedText(it, 300 * 1024)
+                }
+            }
         }
-        rawText = loaded
-        onLoadedText(loaded)
+        res.onSuccess { bounded ->
+            rawText = bounded.text
+            isTruncated = bounded.truncated
+            onLoadedText(bounded.text)
+        }.onFailure { err ->
+            loadError = err.message ?: "Impossibile leggere il file di testo."
+            rawText = ""
+            isTruncated = false
+            onLoadedText("")
+        }
     }
 
     val isDark = LocalIsDarkTheme.current
@@ -1270,22 +1288,65 @@ private fun CodeAndMarkdownViewer(
                 modifier = Modifier.padding(bottom = 12.dp),
             )
         }
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .then(if (isMd) Modifier else Modifier.horizontalScroll(rememberScrollState()))
-                .padding(bottom = 32.dp),
-        ) {
-            Text(
-                text = displayedText,
-                fontFamily = if (isMd) ArchivoFonts.body else FontFamily.Monospace,
-                fontSize = if (isMd) 15.5.sp else 13.sp,
-                lineHeight = if (isMd) 24.sp else 21.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-                onTextLayout = { textLayout = it },
-            )
+        if (loadError != null) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                UninaEmptyState(
+                    icon = Icons.Rounded.CloudOff,
+                    title = "Impossibile leggere il file",
+                    subtitle = loadError.orEmpty(),
+                ) {
+                    UninaPillButton(
+                        text = "Apri con un'altra app",
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        primary = true,
+                        onClick = { SystemIntents.openLocalFileExternal(context, textFile, displayFileName) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else {
+            if (isTruncated) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(designExt.tile)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Anteprima troncata ai primi 300 KB per prestazioni.",
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 13.5.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    UninaPillButton(
+                        text = "Apri con un'altra app",
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        primary = true,
+                        onClick = { SystemIntents.openLocalFileExternal(context, textFile, displayFileName) },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .then(if (isMd) Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                    .padding(bottom = 32.dp),
+            ) {
+                Text(
+                    text = displayedText,
+                    fontFamily = if (isMd) ArchivoFonts.body else FontFamily.Monospace,
+                    fontSize = if (isMd) 15.5.sp else 13.sp,
+                    lineHeight = if (isMd) 24.sp else 21.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    onTextLayout = { textLayout = it },
+                )
+            }
         }
     }
 }
@@ -1512,13 +1573,20 @@ private val BINARY_ZIP_EXTS = setOf(
 )
 
 @Composable
-private fun InAppZipExplorer(zipFile: File) {
+private fun InAppZipExplorer(
+    zipFile: File,
+    displayFileName: String = zipFile.name,
+) {
     val context = LocalContext.current
+    val designExt = LocalDesignColors.current
     val scope = rememberCoroutineScope()
     var entries by remember(zipFile.absolutePath) { mutableStateOf<List<ZipEntryPreview>>(emptyList()) }
+    var zipError by remember(zipFile.absolutePath) { mutableStateOf<String?>(null) }
     var selectedEntry by remember(zipFile.absolutePath) { mutableStateOf<ZipEntryPreview?>(null) }
     var entryText by remember { mutableStateOf("") }
+    var entryTruncated by remember { mutableStateOf(false) }
     var entryIsBinary by remember { mutableStateOf(false) }
+    var entryReadError by remember { mutableStateOf<String?>(null) }
     var extractingEntry by remember { mutableStateOf(false) }
     var extractError by remember { mutableStateOf<String?>(null) }
     val isDark = LocalIsDarkTheme.current
@@ -1528,29 +1596,94 @@ private fun InAppZipExplorer(zipFile: File) {
     }
 
     LaunchedEffect(zipFile.absolutePath) {
-        entries = withContext(Dispatchers.IO) { ContentHelpers.listZipEntries(zipFile) }
+        zipError = null
+        val res = withContext(Dispatchers.IO) {
+            runCatching { ContentHelpers.listZipEntries(zipFile) }
+        }
+        res.onSuccess { list ->
+            entries = list
+        }.onFailure { err ->
+            entries = emptyList()
+            zipError = err.message ?: "Archivio ZIP corrotto o non valido."
+        }
     }
 
     LaunchedEffect(selectedEntry) {
         extractError = null
         extractingEntry = false
+        entryReadError = null
+        entryTruncated = false
         val target = selectedEntry ?: return@LaunchedEffect
         val ext = target.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".${it.lowercase()}" else "" }
         if (ext in BINARY_ZIP_EXTS) {
             entryIsBinary = true
             entryText = ""
         } else {
-            val loaded = withContext(Dispatchers.IO) { ContentHelpers.readZipEntryText(zipFile, target.path) }
-            val hasBinaryNulls = loaded.take(4096).any { it == '\u0000' }
-            entryIsBinary = hasBinaryNulls
-            entryText = if (hasBinaryNulls) "" else loaded
+            val res = withContext(Dispatchers.IO) {
+                runCatching { ContentHelpers.readZipEntryTextBounded(zipFile, target.path) }
+            }
+            res.onSuccess { bounded ->
+                val hasBinaryNulls = bounded.text.take(4096).any { it == '\u0000' }
+                entryIsBinary = hasBinaryNulls
+                entryText = if (hasBinaryNulls) "" else bounded.text
+                entryTruncated = !hasBinaryNulls && bounded.truncated
+            }.onFailure { err ->
+                entryIsBinary = false
+                entryText = ""
+                entryReadError = err.message ?: "Impossibile leggere questo file dall'archivio ZIP."
+            }
         }
     }
 
-    if (selectedEntry != null) {
+    if (zipError != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            UninaEmptyState(
+                icon = Icons.Rounded.CloudOff,
+                title = "Impossibile aprire lo ZIP",
+                subtitle = zipError.orEmpty(),
+            ) {
+                UninaPillButton(
+                    text = "Apri con un'altra app",
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    primary = true,
+                    onClick = { SystemIntents.openLocalFileExternal(context, zipFile, displayFileName) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    } else if (selectedEntry != null) {
         val cur = selectedEntry!!
         val leafName = cur.path.substringAfterLast('/')
         val ext = cur.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".${it.lowercase()}" else ".txt" }
+        val openExtractedEntry: () -> Unit = {
+            if (!extractingEntry) {
+                extractingEntry = true
+                extractError = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            ContentHelpers.extractSingleZipEntry(
+                                zipFile = zipFile,
+                                targetPath = cur.path,
+                                destDir = File(context.cacheDir, "exports"),
+                            )
+                        }
+                    }
+                    extractingEntry = false
+                    result.onSuccess { extracted ->
+                        SystemIntents.openLocalFileExternal(context, extracted, leafName)
+                    }.onFailure { err ->
+                        extractError = err.message ?: "Impossibile estrarre il file dallo ZIP."
+                    }
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1578,61 +1711,87 @@ private fun InAppZipExplorer(zipFile: File) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            if (entryIsBinary) {
-                val sizePart = if (cur.size > 0L) " (${ContentHelpers.formatBytes(cur.size)})" else ""
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    UninaEmptyState(
-                        icon = fileIconFor(ext),
-                        title = "Anteprima testuale non disponibile",
-                        subtitle = extractError
-                            ?: "Formato ${ext.uppercase().trimStart('.')}$sizePart. Puoi estrarre questo singolo file e aprirlo con un'altra app.",
-                    ) {
-                        UninaPillButton(
-                            text = if (extractingEntry) "Estrazione in corso..." else "Apri con un'altra app",
-                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                            primary = true,
-                            enabled = !extractingEntry,
-                            onClick = {
-                                extractingEntry = true
-                                extractError = null
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            ContentHelpers.extractSingleZipEntry(
-                                                zipFile = zipFile,
-                                                targetPath = cur.path,
-                                                destDir = File(context.cacheDir, "exports"),
-                                            )
-                                        }
-                                    }
-                                    extractingEntry = false
-                                    result.onSuccess { extracted ->
-                                        SystemIntents.openLocalFileExternal(context, extracted, leafName)
-                                    }.onFailure { err ->
-                                        extractError = err.message ?: "Impossibile estrarre il file dallo ZIP."
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+            when {
+                entryReadError != null -> {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.CloudOff,
+                            title = "File non leggibile",
+                            subtitle = entryReadError.orEmpty(),
+                        ) {
+                            UninaPillButton(
+                                text = "Apri con un'altra app",
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                primary = true,
+                                onClick = { SystemIntents.openLocalFileExternal(context, zipFile, displayFileName) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 32.dp),
-                ) {
-                    Text(
-                        text = highlightSourceCode(entryText, ext, isDark),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 21.sp,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
+                entryIsBinary -> {
+                    val sizePart = if (cur.size > 0L) " (${ContentHelpers.formatBytes(cur.size)})" else ""
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        UninaEmptyState(
+                            icon = fileIconFor(ext),
+                            title = "Anteprima testuale non disponibile",
+                            subtitle = extractError
+                                ?: "Formato ${ext.uppercase().trimStart('.')}$sizePart. Puoi estrarre questo singolo file e aprirlo con un'altra app.",
+                        ) {
+                            UninaPillButton(
+                                text = if (extractingEntry) "Estrazione in corso..." else "Apri con un'altra app",
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                primary = true,
+                                enabled = !extractingEntry,
+                                onClick = openExtractedEntry,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    if (entryTruncated) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(designExt.tile)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = extractError ?: "Anteprima troncata ai primi 256 KB per prestazioni.",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 13.5.sp,
+                                lineHeight = 18.sp,
+                                color = if (extractError != null) designExt.err else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            UninaPillButton(
+                                text = if (extractingEntry) "Estrazione in corso..." else "Apri con un'altra app",
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                primary = true,
+                                enabled = !extractingEntry,
+                                onClick = openExtractedEntry,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 32.dp),
+                    ) {
+                        Text(
+                            text = highlightSourceCode(entryText, ext, isDark),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 21.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                 }
             }
         }

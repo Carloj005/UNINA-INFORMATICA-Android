@@ -270,16 +270,24 @@ fun ArchiveScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 if (fullTextResults.isEmpty()) {
-                    UninaEmptyState(
-                        icon = Icons.Rounded.SearchOff,
-                        title = "Nessuna corrispondenza nei PDF",
-                        subtitle = if (offlineFiles.isEmpty()) {
-                            "Apri prima almeno un PDF o file Markdown: viene salvato offline e il testo diventa cercabile."
-                        } else {
-                            "Prova con un termine più breve o diverso."
-                        },
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.SearchOff,
+                            title = "Nessuna corrispondenza nei PDF",
+                            subtitle = if (offlineFiles.isEmpty()) {
+                                "Apri prima almeno un PDF o file Markdown: viene salvato offline e il testo diventa cercabile."
+                            } else {
+                                "Prova con un termine più breve o diverso."
+                            },
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
                 } else {
                     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                         itemsIndexed(fullTextResults, key = { idx, m -> "${m.urlPath}_${m.pageNumber}_$idx" }) { idx, match ->
@@ -356,12 +364,36 @@ fun ArchiveScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 if (filteredSearch.isEmpty()) {
-                    UninaEmptyState(
-                        icon = Icons.Rounded.SearchOff,
-                        title = "Nessun documento trovato",
-                        subtitle = "Prova a cercare per sigla corso (es. ADE, APSD, BD, POO), argomento o rimuovi un filtro.",
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.SearchOff,
+                            title = "Nessun documento trovato",
+                            subtitle = "Prova a cercare per sigla corso (es. ADE, APSD, BD, POO), argomento o rimuovi un filtro.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        ) {
+                            if (activeAdvancedCount > 0 || selectedCat != "Tutti") {
+                                UninaPillButton(
+                                    text = "Azzera filtri",
+                                    primary = true,
+                                    onClick = {
+                                        selectedCat = "Tutti"
+                                        selectedYear = "Tutti"
+                                        selectedCourse = ""
+                                        selectedProf = ""
+                                        selectedSubpath = ""
+                                        sortOrderName = ArchiveSortOrder.DEFAULT.name
+                                        groupByFolder = false
+                                    },
+                                )
+                            }
+                        }
+                    }
                 } else {
                     ArchiveFileList(
                         files = filteredSearch,
@@ -437,26 +469,34 @@ fun ArchiveScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     if (filteredCatalog.isEmpty()) {
-                        UninaEmptyState(
-                            icon = Icons.Rounded.SearchOff,
-                            title = "Nessun documento",
-                            subtitle = "Cambia categoria o azzera i filtri attivi.",
-                            modifier = Modifier.padding(horizontal = 20.dp),
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            if (activeAdvancedCount > 0 || selectedCat != "Tutti") {
-                                UninaPillButton(
-                                    text = "Azzera filtri",
-                                    primary = true,
-                                    onClick = {
-                                        selectedCat = "Tutti"
-                                        selectedYear = "Tutti"
-                                        selectedCourse = ""
-                                        selectedProf = ""
-                                        selectedSubpath = ""
-                                        sortOrderName = ArchiveSortOrder.DEFAULT.name
-                                        groupByFolder = false
-                                    },
-                                )
+                            UninaEmptyState(
+                                icon = Icons.Rounded.SearchOff,
+                                title = "Nessun documento",
+                                subtitle = "Cambia categoria o azzera i filtri attivi.",
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                            ) {
+                                if (activeAdvancedCount > 0 || selectedCat != "Tutti") {
+                                    UninaPillButton(
+                                        text = "Azzera filtri",
+                                        primary = true,
+                                        onClick = {
+                                            selectedCat = "Tutti"
+                                            selectedYear = "Tutti"
+                                            selectedCourse = ""
+                                            selectedProf = ""
+                                            selectedSubpath = ""
+                                            sortOrderName = ArchiveSortOrder.DEFAULT.name
+                                            groupByFolder = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     } else {

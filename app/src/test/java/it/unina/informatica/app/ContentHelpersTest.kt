@@ -29,7 +29,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.nio.file.Files
 import java.time.LocalDate
 import java.util.zip.ZipEntry
@@ -1143,5 +1145,106 @@ class ContentHelpersTest {
         assertFalse(traversed.contains("\\"))
         assertTrue(traversed.startsWith("unina-"))
         assertTrue(traversed.endsWith(".apk"))
+    }
+
+    @Test
+    fun readsBoundedTextWithoutOverReadingAndPreservesUtf8Boundaries() {
+        // Stream vuoto
+        val empty = ContentHelpers.readBoundedText(ByteArrayInputStream(ByteArray(0)), 64)
+        assertEquals("", empty.text)
+        assertFalse(empty.truncated)
+
+        // Sotto limite
+        val under = ContentHelpers.readBoundedText(ByteArrayInputStream("ciao".toByteArray()), 64)
+        assertEquals("ciao", under.text)
+        assertFalse(under.truncated)
+
+        // Limite esatto
+        val exact = ContentHelpers.readBoundedText(ByteArrayInputStream("12345".toByteArray()), 5)
+        assertEquals("12345", exact.text)
+        assertFalse(exact.truncated)
+
+        // Troncamento che NON legge oltre maxBytes + 1 su stream enorme
+        var bytesReadCount = 0
+        val hugePayload = ByteArray(100_000) { 'A'.code.toByte() }
+        val countingStream = object : FilterInputStream(ByteArrayInputStream(hugePayload)) {
+            override fun read(): Int {
+                val r = super.read()
+                if (r >= 0) bytesReadCount++
+                return r
+            }
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = super.read(b, off, len)
+                if (n > 0) bytesReadCount += n
+                return n
+            }
+        }
+        val capped = ContentHelpers.readBoundedText(countingStream, 256)
+        assertTrue(capped.truncated)
+        assertEquals(256, capped.text.length)
+        assertTrue("Expected bytesReadCount <= 257, got $bytesReadCount", bytesReadCount <= 257)
+
+        // Confini UTF-8 multi-byte: 2-byte (`è`), 3-byte (`€`), 4-byte (`🎓`)
+        val twoByte = "aèb".toByteArray(Charsets.UTF_8) // [a, C3, A8, b]
+        val cut2 = ContentHelpers.readBoundedText(ByteArrayInputStream(twoByte), 2)
+        assertTrue(cut2.truncated)
+        assertEquals("a", cut2.text)
+        assertFalse(cut2.text.contains('\uFFFD'))
+
+        val threeByte = "a€b".toByteArray(Charsets.UTF_8) // [a, E2, 82, AC, b]
+        val cut3 = ContentHelpers.readBoundedText(ByteArrayInputStream(threeByte), 3)
+        assertTrue(cut3.truncated)
+        assertEquals("a", cut3.text)
+        assertFalse(cut3.text.contains('\uFFFD'))
+
+        val fourByte = "a🎓b".toByteArray(Charsets.UTF_8) // [a, F0, 9F, 8E, 93, b]
+        val cut4 = ContentHelpers.readBoundedText(ByteArrayInputStream(fourByte), 4)
+        assertTrue(cut4.truncated)
+        assertEquals("a", cut4.text)
+        assertFalse(cut4.text.contains('\uFFFD'))
+
+        val fit4 = ContentHelpers.readBoundedText(ByteArrayInputStream(fourByte), 5)
+        assertTrue(fit4.truncated)
+        assertEquals("a🎓", fit4.text)
+        assertFalse(fit4.text.contains('\uFFFD'))
+    }
+
+    @Test
+    fun rejectsCorruptedZipAndReadsBoundedZipEntrySafely() {
+        val tempDir = Files.createTempDirectory("unina_zip_r21").toFile()
+        try {
+            val corrupt = File(tempDir, "corrupt.zip").apply {
+                writeText("NOT_A_VALID_ZIP_HEADER_1234567890")
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ContentHelpers.listZipEntries(corrupt)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ContentHelpers.readZipEntryTextBounded(corrupt, "missing.txt")
+            }
+
+            val validZip = File(tempDir, "valid.zip")
+            ZipOutputStream(validZip.outputStream()).use { zos ->
+                zos.putNextEntry(ZipEntry("notes/long.txt"))
+                zos.write("X".repeat(500).toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            val bounded = ContentHelpers.readZipEntryTextBounded(validZip, "notes/long.txt", maxBytes = 100)
+            assertTrue(bounded.truncated)
+            assertEquals(100, bounded.text.length)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun mapsWeekendToMondayForDefaultScheduleDay() {
+        assertEquals(1, ContentHelpers.defaultScheduleDay(1))
+        assertEquals(2, ContentHelpers.defaultScheduleDay(2))
+        assertEquals(3, ContentHelpers.defaultScheduleDay(3))
+        assertEquals(4, ContentHelpers.defaultScheduleDay(4))
+        assertEquals(5, ContentHelpers.defaultScheduleDay(5))
+        assertEquals(1, ContentHelpers.defaultScheduleDay(6)) // Sabato -> Lunedì
+        assertEquals(1, ContentHelpers.defaultScheduleDay(7)) // Domenica -> Lunedì
     }
 }

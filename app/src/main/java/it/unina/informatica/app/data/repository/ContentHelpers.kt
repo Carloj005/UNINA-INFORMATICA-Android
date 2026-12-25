@@ -10,7 +10,9 @@ import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.model.UserBackupSnapshot
 import it.unina.informatica.app.data.model.ZipEntryPreview
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -60,6 +62,11 @@ sealed interface PortalDeepLink {
     data object CalendarExams : PortalDeepLink
     data object Maps : PortalDeepLink
 }
+
+data class BoundedTextResult(
+    val text: String,
+    val truncated: Boolean,
+)
 
 object ContentHelpers {
 
@@ -290,6 +297,7 @@ object ContentHelpers {
 
     fun listZipEntries(zipFile: File): List<ZipEntryPreview> {
         val out = mutableListOf<ZipEntryPreview>()
+        var zipFileError: Throwable? = null
         // Usa ZipFile (legge la Central Directory con dimensioni reali anche per ZIP con data descriptor)
         val usedZipFile = runCatching {
             ZipFile(zipFile).use { zf ->
@@ -306,7 +314,7 @@ object ContentHelpers {
                 }
             }
             true
-        }.getOrDefault(false)
+        }.onFailure { zipFileError = it }.getOrDefault(false)
 
         if (!usedZipFile) {
             out.clear()
@@ -323,24 +331,86 @@ object ContentHelpers {
                     zis.closeEntry()
                 }
             }
+            if (out.isEmpty() && zipFileError != null) {
+                throw IllegalArgumentException("Archivio ZIP corrotto o non valido.", zipFileError)
+            }
         }
         return out.sortedWith(compareBy<ZipEntryPreview> { !it.isDirectory }.thenBy { it.path.lowercase() })
     }
 
-    fun readZipEntryText(zipFile: File, targetPath: String, maxBytes: Int = 256 * 1024): String {
+    /**
+     * Legge uno stream testuale UTF-8 a blocchi fino a `maxBytes + 1` byte (senza caricare mai tutto lo stream
+     * in memoria). In caso di troncamento taglia eventuali byte UTF-8 multi-byte incompleti sul confine.
+     */
+    fun readBoundedText(input: InputStream, maxBytes: Int): BoundedTextResult {
+        require(maxBytes >= 0) { "maxBytes deve essere >= 0" }
+        if (maxBytes == 0) {
+            val hasMore = input.read() != -1
+            return BoundedTextResult(text = "", truncated = hasMore)
+        }
+        val cap = maxBytes + 1
+        val out = ByteArrayOutputStream(minOf(cap, 16 * 1024))
+        val buf = ByteArray(minOf(8192, cap))
+        var total = 0
+        while (total < cap) {
+            val toRead = minOf(buf.size, cap - total)
+            val n = input.read(buf, 0, toRead)
+            if (n <= 0) break
+            out.write(buf, 0, n)
+            total += n
+        }
+        val all = out.toByteArray()
+        val truncated = all.size > maxBytes
+        val rawLen = if (truncated) maxBytes else all.size
+        val safeLen = if (truncated) trimIncompleteTrailingUtf8(all, rawLen) else rawLen
+        return BoundedTextResult(
+            text = String(all, 0, safeLen, Charsets.UTF_8),
+            truncated = truncated,
+        )
+    }
+
+    internal fun trimIncompleteTrailingUtf8(bytes: ByteArray, length: Int): Int {
+        if (length <= 0) return 0
+        var i = length - 1
+        var continuations = 0
+        while (i >= 0 && continuations < 3 && (bytes[i].toInt() and 0xC0) == 0x80) {
+            i--
+            continuations++
+        }
+        if (i < 0) return length
+        val lead = bytes[i].toInt() and 0xFF
+        val expectedLen = when {
+            (lead and 0x80) == 0 -> 1
+            (lead and 0xE0) == 0xC0 -> 2
+            (lead and 0xF0) == 0xE0 -> 3
+            (lead and 0xF8) == 0xF0 -> 4
+            else -> return length
+        }
+        val actualLen = length - i
+        return if (actualLen < expectedLen) i else length
+    }
+
+    fun readZipEntryTextBounded(
+        zipFile: File,
+        targetPath: String,
+        maxBytes: Int = 256 * 1024,
+    ): BoundedTextResult {
+        val cleanTarget = targetPath.trimEnd('/')
         ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
-                if (entry.name.trimEnd('/') == targetPath.trimEnd('/')) {
-                    val bytes = zis.readBytes()
-                    val sliced = if (bytes.size > maxBytes) bytes.copyOf(maxBytes) else bytes
-                    return String(sliced, Charsets.UTF_8)
+                if (entry.name.trimEnd('/') == cleanTarget) {
+                    return readBoundedText(zis, maxBytes)
                 }
                 zis.closeEntry()
             }
         }
-        return "File non trovato nell'archivio ZIP."
+        throw IllegalArgumentException("File non trovato nell'archivio ZIP.")
     }
+
+    fun readZipEntryText(zipFile: File, targetPath: String, maxBytes: Int = 256 * 1024): String =
+        runCatching { readZipEntryTextBounded(zipFile, targetPath, maxBytes).text }
+            .getOrElse { "File non trovato nell'archivio ZIP." }
 
     /**
      * Restituisce il MIME type appropriato per l'estensione di un file locale (per FileProvider / ACTION_VIEW).
@@ -524,6 +594,13 @@ object ContentHelpers {
         DayOfWeek.SATURDAY -> 6
         DayOfWeek.SUNDAY -> 7
     }
+
+    /**
+     * Giorno predefinito per la schermata Orario: Lun–Ven usa il giorno corrente,
+     * nel weekend (Sabato = 6, Domenica = 7) propone Lunedì (1) anziché Venerdì già passato.
+     */
+    fun defaultScheduleDay(dayOfWeek: Int = todayDayNumber()): Int =
+        if (dayOfWeek in 1..5) dayOfWeek else 1
 
     private val CONTROL_CHARS_REGEX = Regex("""[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+""")
 

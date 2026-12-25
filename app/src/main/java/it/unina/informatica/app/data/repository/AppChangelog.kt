@@ -18,6 +18,33 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10208 to ReleaseChangelog(
+            versionCode = 10208,
+            versionName = "1.2.8-beta",
+            subtitle = "Schede corso rifinite, anteprime ZIP/testo più sicure, allegati salvati e aggiornamenti verificati",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Schede corso più leggibili e reattive",
+                    detail = "Le icone della barra di stato si adattano con precisione allo scorrimento dell'intestazione colorata e i filtri vuoti propongono subito Mostra tutti i file.",
+                ),
+                ChangelogHighlight(
+                    title = "Anteprime testo e archivi ZIP più resilienti",
+                    detail = "Lettura limitata in memoria sui file lunghi con avviso chiaro per aprirli in un'altra app e gestione pulita di eventuali archivi ZIP danneggiati.",
+                ),
+                ChangelogHighlight(
+                    title = "Allegati Community preservati e ricerca rapida",
+                    detail = "Gli allegati scelti in Community non si perdono ruotando lo schermo e in Archivio hai il pulsante Azzera filtri quando una ricerca filtrata non dà risultati.",
+                ),
+                ChangelogHighlight(
+                    title = "Orario weekend, aule e promemoria esami",
+                    detail = "Nel fine settimana l'orario si apre direttamente su Lunedì, le aule delle lezioni concluse restano apribili su mappa e i promemoria esami sono formattati in modo pulito.",
+                ),
+                ChangelogHighlight(
+                    title = "Aggiornamenti APK più sicuri",
+                    detail = "L'auto-updater verifica che il link provenga solo dalle release ufficiali GitHub e sanifica i nomi dei file scaricati.",
+                ),
+            ),
+        ),
         10207 to ReleaseChangelog(
             versionCode = 10207,
             versionName = "1.2.7-beta",

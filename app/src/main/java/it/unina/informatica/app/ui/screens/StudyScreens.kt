@@ -1,9 +1,5 @@
 package it.unina.informatica.app.ui.screens
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,6 +76,7 @@ import it.unina.informatica.app.ui.components.UninaFilterChip
 import it.unina.informatica.app.ui.components.UninaPillButton
 import it.unina.informatica.app.ui.components.UninaSectionHeader
 import it.unina.informatica.app.ui.components.UninaSubBar
+import it.unina.informatica.app.ui.components.findActivityWindow
 import it.unina.informatica.app.ui.components.formatDurationItalian
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.CoursePalette
@@ -542,7 +539,7 @@ fun PomodoroScreen(
     var showAllCourses by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(view, state.isRunning) {
-        val window = findActivityWindow(view.context)
+        val window = view.context.findActivityWindow()
         if (state.isRunning) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
@@ -851,10 +848,4 @@ fun PomodoroScreen(
             }
         }
     }
-}
-
-private tailrec fun findActivityWindow(context: Context): Window? = when (context) {
-    is Activity -> context.window
-    is ContextWrapper -> findActivityWindow(context.baseContext)
-    else -> null
 }
