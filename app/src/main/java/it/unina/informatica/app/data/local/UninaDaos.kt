@@ -120,6 +120,9 @@ interface StudyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReadingProgress(progress: ReadingProgressEntity)
 
+    @Query("DELETE FROM reading_progress WHERE urlPath = :urlPath")
+    suspend fun deleteReadingProgress(urlPath: String)
+
     @Query("DELETE FROM reading_progress")
     suspend fun clearReadingProgress()
 

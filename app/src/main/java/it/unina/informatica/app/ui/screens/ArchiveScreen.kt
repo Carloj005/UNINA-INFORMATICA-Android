@@ -296,7 +296,7 @@ fun ArchiveScreen(
                                         dateIso = "",
                                         dateDisplay = "",
                                     )
-                                    onOpenFile(target, match.pageNumber)
+                                    onOpenFile(target, ContentHelpers.fullTextPageToZeroBasedIndex(match.pageNumber))
                                 },
                             )
                         }
@@ -1346,7 +1346,7 @@ private fun FullTextResultRow(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "pag. ${match.pageNumber + 1}",
+                    text = ContentHelpers.formatFullTextPageLabel(match.pageNumber),
                     fontFamily = ArchivoFonts.body,
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,

@@ -335,6 +335,8 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onRefresh = { vm.refreshAll(force = true) },
                         onOpenCourse = openCourseByName,
                         onOpenFile = { f, pg -> pushOverlay(OverlayRoute.FileViewer(f, pg)) },
+                        onRemoveReadingProgress = vm::removeReadingProgress,
+                        onClearReadingProgress = vm::clearReadingProgress,
                         onOpenAgendaExams = {
                             agendaInitialTab = 0
                             agendaTabNonce++

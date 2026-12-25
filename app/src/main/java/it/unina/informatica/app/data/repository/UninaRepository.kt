@@ -279,7 +279,7 @@ class UninaRepository(
                     for (p in 1..count) {
                         stripper.startPage = p
                         stripper.endPage = p
-                        val txt = stripper.getText(doc).trim()
+                        val txt = ContentHelpers.sanitizeExtractedText(stripper.getText(doc)).trim()
                         if (txt.length >= 10) {
                             pages += OfflineDocPageEntity(
                                 urlPath = file.urlPath,
@@ -292,7 +292,7 @@ class UninaRepository(
                     }
                 }
             } else if (file.isCodeOrText && localFile.length() <= 1_500_000L) {
-                val txt = localFile.readText(Charsets.UTF_8)
+                val txt = ContentHelpers.sanitizeExtractedText(localFile.readText(Charsets.UTF_8)).trim()
                 if (txt.isNotBlank()) {
                     pages += OfflineDocPageEntity(
                         urlPath = file.urlPath,
@@ -304,41 +304,52 @@ class UninaRepository(
                 }
             }
         }
-        if (pages.isNotEmpty()) {
-            db.offlineDao().replaceDocPages(file.urlPath, pages)
-        }
-        val current = db.offlineDao().getOfflineFile(file.urlPath)
-        if (current != null) {
+        db.withTransaction {
+            val current = db.offlineDao().getOfflineFile(file.urlPath) ?: return@withTransaction
+            if (pages.isNotEmpty()) {
+                db.offlineDao().replaceDocPages(file.urlPath, pages)
+            }
             db.offlineDao().upsertOfflineFile(current.copy(fullTextIndexed = true))
         }
     }
 
     suspend fun deleteOfflineFile(urlPath: String) = withContext(Dispatchers.IO) {
-        val existing = db.offlineDao().getOfflineFile(urlPath)
-        if (existing != null) {
-            runCatching { File(existing.localPath).delete() }
+        val localPath = db.withTransaction {
+            val existing = db.offlineDao().getOfflineFile(urlPath)
+            db.offlineDao().deletePagesForFile(urlPath)
+            db.offlineDao().deleteOfflineFile(urlPath)
+            existing?.localPath
         }
-        db.offlineDao().deletePagesForFile(urlPath)
-        db.offlineDao().deleteOfflineFile(urlPath)
+        if (localPath != null) {
+            runCatching { File(localPath).delete() }
+        }
     }
 
     suspend fun deleteOfflineFilesForCourse(course: String): Int = withContext(Dispatchers.IO) {
-        val items = db.offlineDao().getOfflineFilesForCourseSync(course)
+        val items = db.withTransaction {
+            val list = db.offlineDao().getOfflineFilesForCourseSync(course)
+            list.forEach { item ->
+                db.offlineDao().deletePagesForFile(item.urlPath)
+                db.offlineDao().deleteOfflineFile(item.urlPath)
+            }
+            list
+        }
         items.forEach { item ->
             runCatching { File(item.localPath).delete() }
-            db.offlineDao().deletePagesForFile(item.urlPath)
-            db.offlineDao().deleteOfflineFile(item.urlPath)
         }
         items.size
     }
 
     suspend fun clearAllOfflineFiles(): Int = withContext(Dispatchers.IO) {
-        val items = db.offlineDao().getAllOfflineFilesSync()
+        val items = db.withTransaction {
+            val list = db.offlineDao().getAllOfflineFilesSync()
+            db.offlineDao().clearAllDocPages()
+            db.offlineDao().clearAllOfflineFiles()
+            list
+        }
         items.forEach { item ->
             runCatching { File(item.localPath).delete() }
         }
-        db.offlineDao().clearAllDocPages()
-        db.offlineDao().clearAllOfflineFiles()
         items.size
     }
 
@@ -362,6 +373,14 @@ class UninaRepository(
                 updatedAt = System.currentTimeMillis(),
             )
         )
+    }
+
+    suspend fun removeReadingProgress(urlPath: String) = withContext(Dispatchers.IO) {
+        db.studyDao().deleteReadingProgress(urlPath)
+    }
+
+    suspend fun clearReadingProgress() = withContext(Dispatchers.IO) {
+        db.studyDao().clearReadingProgress()
     }
 
     suspend fun toggleChecklist(urlPath: String, course: String) = withContext(Dispatchers.IO) {

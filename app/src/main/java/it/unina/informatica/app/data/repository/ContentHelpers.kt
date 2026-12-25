@@ -505,8 +505,17 @@ object ContentHelpers {
         DayOfWeek.SUNDAY -> 7
     }
 
+    private val CONTROL_CHARS_REGEX = Regex("""[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+""")
+
+    /**
+     * Rimuove caratteri di controllo non stampabili (es. NUL `U+0000` emessi da PDFBox su formule)
+     * che sporcano gli snippet e rompono i serializer XML di accessibilità Android.
+     */
+    fun sanitizeExtractedText(raw: String): String =
+        raw.replace(CONTROL_CHARS_REGEX, " ")
+
     fun extractSnippet(body: String, query: String, radius: Int = 90): String {
-        val clean = body.replace(Regex("""\s+"""), " ").trim()
+        val clean = sanitizeExtractedText(body).replace(Regex("""\s+"""), " ").trim()
         val firstToken = normalizeForSearch(query).split(' ').firstOrNull { it.length >= 2 }.orEmpty()
         if (firstToken.isBlank()) return clean.take(160)
         val idx = clean.lowercase(Locale.ITALIAN).indexOf(firstToken)
@@ -796,6 +805,17 @@ object ContentHelpers {
         val safe = currentIdx.coerceIn(0, activeDeckSize - 1)
         return if (safe == 0) activeDeckSize - 1 else safe - 1
     }
+
+    /**
+     * `OfflineDocPageEntity.pageNumber` è memorizzato 1-based (da PDFBox `1..count`, o `1` per testo):
+     * questi helper convertono in indice 0-based per `NativePdfViewer` e formattano la label UI
+     * senza richiedere migrazioni DB sui dispositivi già indicizzati.
+     */
+    fun fullTextPageToZeroBasedIndex(oneBasedPage: Int): Int =
+        (oneBasedPage - 1).coerceAtLeast(0)
+
+    fun formatFullTextPageLabel(oneBasedPage: Int): String =
+        "pag. ${oneBasedPage.coerceAtLeast(1)}"
 
     /**
      * Genera un file iCalendar RFC 5545 valido (con terminatori CRLF) per l'orario settimanale

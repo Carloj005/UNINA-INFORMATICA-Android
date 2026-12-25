@@ -780,4 +780,32 @@ class ContentHelpersTest {
         assertTrue(ics.contains("TRIGGER:-P1D\r\n"))
         assertTrue(ics.contains("Segrepass"))
     }
+
+    @Test
+    fun convertsAndFormatsOneBasedFullTextPagesWithoutOffByOne() {
+        assertEquals(0, ContentHelpers.fullTextPageToZeroBasedIndex(1))
+        assertEquals(1, ContentHelpers.fullTextPageToZeroBasedIndex(2))
+        assertEquals(11, ContentHelpers.fullTextPageToZeroBasedIndex(12))
+        assertEquals(0, ContentHelpers.fullTextPageToZeroBasedIndex(0))
+        assertEquals(0, ContentHelpers.fullTextPageToZeroBasedIndex(-5))
+
+        assertEquals("pag. 1", ContentHelpers.formatFullTextPageLabel(1))
+        assertEquals("pag. 2", ContentHelpers.formatFullTextPageLabel(2))
+        assertEquals("pag. 1", ContentHelpers.formatFullTextPageLabel(0))
+        assertEquals("pag. 1", ContentHelpers.formatFullTextPageLabel(-3))
+    }
+
+    @Test
+    fun stripsNullAndControlCharsFromExtractedPdfSnippets() {
+        val dirty = "CAPITOLO 2\u0000 TAUTOLOGIE\u0007 & FUNZIONI\u001F\nUna funzione\u0000"
+        val clean = ContentHelpers.sanitizeExtractedText(dirty)
+        assertFalse(clean.contains('\u0000'))
+        assertFalse(clean.contains('\u0007'))
+        assertFalse(clean.contains('\u001F'))
+        assertTrue(clean.contains("FUNZIONI"))
+
+        val snippet = ContentHelpers.extractSnippet(dirty, "funzioni")
+        assertFalse(snippet.contains('\u0000'))
+        assertTrue(snippet.contains("FUNZIONI"))
+    }
 }

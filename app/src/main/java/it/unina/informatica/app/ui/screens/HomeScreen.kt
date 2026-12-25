@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,6 +74,7 @@ import it.unina.informatica.app.ui.components.categoryDisplayIt
 import it.unina.informatica.app.ui.components.cleanDisplayFileName
 import it.unina.informatica.app.ui.components.formatDurationItalian
 import it.unina.informatica.app.ui.components.monthFullIt
+import it.unina.informatica.app.ui.components.monthShortIt
 import it.unina.informatica.app.ui.components.parseClockMinutes
 import it.unina.informatica.app.ui.components.statusColorFor
 import it.unina.informatica.app.ui.theme.ArchivoFonts
@@ -97,6 +100,8 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenCourse: (String) -> Unit,
     onOpenFile: (CatalogFile, Int?) -> Unit,
+    onRemoveReadingProgress: (String) -> Unit = {},
+    onClearReadingProgress: () -> Unit = {},
     onOpenAgendaExams: () -> Unit,
     onOpenAgendaSchedule: () -> Unit,
     onOpenArchive: () -> Unit,
@@ -107,10 +112,12 @@ fun HomeScreen(
     onPreviewUpdateChangelog: () -> Unit,
     onOpenBetaFeedback: () -> Unit,
 ) {
+    val isCompactWidth = LocalConfiguration.current.screenWidthDp < 380
     var todayDate by remember { mutableStateOf(LocalDate.now()) }
     val todayNum = remember(todayDate) { ContentHelpers.todayDayNumber(todayDate) }
-    val todayHeadline = remember(todayDate, todayNum) {
-        "${ContentHelpers.dayOfWeekItalian(todayNum)} ${todayDate.dayOfMonth} ${monthFullIt(todayDate.monthValue)}"
+    val todayHeadline = remember(todayDate, todayNum, isCompactWidth) {
+        val monthLabel = if (isCompactWidth) monthShortIt(todayDate.monthValue) else monthFullIt(todayDate.monthValue)
+        "${ContentHelpers.dayOfWeekItalian(todayNum)} ${todayDate.dayOfMonth} $monthLabel"
     }
 
     // Orologio reattivo ogni 30 secondi per progress bar, countdown lezione e cambio data a mezzanotte
@@ -568,7 +575,18 @@ fun HomeScreen(
         if (continueReading.isNotEmpty()) {
             item {
                 Spacer(Modifier.height(26.dp))
-                UninaSectionHeader(title = "Continua a leggere")
+                UninaSectionHeader(
+                    title = "Continua a leggere",
+                    trailing = if (continueReading.size > 1) {
+                        {
+                            UninaTextLink(
+                                text = "Pulisci",
+                                trailingIcon = null,
+                                onClick = onClearReadingProgress,
+                            )
+                        }
+                    } else null,
+                )
             }
             itemsIndexed(continueReading, key = { _, (rp, _) -> rp.urlPath }) { idx, (rp, file) ->
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -577,9 +595,9 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpenFile(file, rp.lastPage) }
-                            .padding(vertical = 16.dp),
+                            .padding(vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Icon(
                             Icons.Rounded.AutoStories,
@@ -606,11 +624,17 @@ fun HomeScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        IconButton(
+                            onClick = { onRemoveReadingProgress(rp.urlPath) },
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Rimuovi da Continua a leggere",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }

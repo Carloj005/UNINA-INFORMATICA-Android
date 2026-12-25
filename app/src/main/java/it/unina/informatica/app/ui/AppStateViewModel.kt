@@ -475,6 +475,14 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repo.clearFlashcardProgressForCourse(courseName) }
     }
 
+    fun removeReadingProgress(urlPath: String) {
+        viewModelScope.launch { repo.removeReadingProgress(urlPath) }
+    }
+
+    fun clearReadingProgress() {
+        viewModelScope.launch { repo.clearReadingProgress() }
+    }
+
     // Pomodoro Timer
     fun selectPomodoroCourse(courseName: String) {
         val current = _pomodoro.value
