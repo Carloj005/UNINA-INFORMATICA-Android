@@ -1061,4 +1061,87 @@ class ContentHelpersTest {
         assertFalse(noTeamsText.contains("Codici Teams:"))
         assertTrue(noTeamsText.contains("https://carloj005.github.io/UNINA-INFORMATICA/?course=Algebra#corsi"))
     }
+
+    @Test
+    fun formatsExamReminderNotificationBodyWithoutEmptyParensOrDanglingBullets() {
+        assertEquals(
+            "Domani (07/01/2027) • Maria Rosaria Celentani (FG1). Verifica la prenotazione su Segrepass!",
+            ContentHelpers.buildExamReminderNotificationBody("Domani (07/01/2027)", "Maria Rosaria Celentani", "FG1"),
+        )
+        assertEquals(
+            "Domani (07/01/2027) • Maria Rosaria Celentani. Verifica la prenotazione su Segrepass!",
+            ContentHelpers.buildExamReminderNotificationBody("Domani (07/01/2027)", "Maria Rosaria Celentani", "   "),
+        )
+        assertEquals(
+            "Tra 7 giorni (18/01/2027) • FG2. Verifica la prenotazione su Segrepass!",
+            ContentHelpers.buildExamReminderNotificationBody("Tra 7 giorni (18/01/2027)", "  ", "FG2"),
+        )
+        assertEquals(
+            "OGGI (18/01/2027). Verifica la prenotazione su Segrepass!",
+            ContentHelpers.buildExamReminderNotificationBody("OGGI (18/01/2027)", "", "   "),
+        )
+    }
+
+    @Test
+    fun validatesTrustedApkReleaseUrlsAndSanitizesUpdateFileNames() {
+        assertTrue(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://github.com/Carloj005/UNINA-INFORMATICA-Android/releases/download/v1.2.7-beta/UNINA-INFORMATICA-v1.2.7-beta.apk"
+            )
+        )
+        assertTrue(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://objects.githubusercontent.com/github-production-release-asset-123/app.apk"
+            )
+        )
+        assertTrue(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://release-assets.githubusercontent.com/github-production-release-asset-123/app.apk"
+            )
+        )
+
+        // Rifiuta HTTP, altri repo, host arbitrari, userinfo `@`, traversal `..`, newline
+        assertFalse(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "http://github.com/Carloj005/UNINA-INFORMATICA-Android/releases/download/v1.2.7-beta/app.apk"
+            )
+        )
+        assertFalse(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://github.com/attacker/UNINA-INFORMATICA-Android/releases/download/v1.2.7-beta/app.apk"
+            )
+        )
+        assertFalse(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://evil.example.com/Carloj005/UNINA-INFORMATICA-Android/releases/download/v1/app.apk"
+            )
+        )
+        assertFalse(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://github.com@evil.example.com/Carloj005/UNINA-INFORMATICA-Android/releases/download/v1/app.apk"
+            )
+        )
+        assertFalse(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://user:pass@github.com/Carloj005/UNINA-INFORMATICA-Android/releases/download/v1/app.apk"
+            )
+        )
+        assertFalse(
+            ContentHelpers.isTrustedApkReleaseUrl(
+                "https://github.com/Carloj005/UNINA-INFORMATICA-Android/releases/../../other/repo.apk"
+            )
+        )
+        assertFalse(ContentHelpers.isTrustedApkReleaseUrl(""))
+
+        // Sanitizzazione filename APK
+        assertEquals("unina-v1.2.7-beta.apk", ContentHelpers.safeUpdateApkFileName("v1.2.7-beta"))
+        assertEquals("unina-update.apk", ContentHelpers.safeUpdateApkFileName("   "))
+        assertEquals("unina-update.apk", ContentHelpers.safeUpdateApkFileName("../.."))
+        val traversed = ContentHelpers.safeUpdateApkFileName("../../evil/\\shell;v2")
+        assertFalse(traversed.contains(".."))
+        assertFalse(traversed.contains("/"))
+        assertFalse(traversed.contains("\\"))
+        assertTrue(traversed.startsWith("unina-"))
+        assertTrue(traversed.endsWith(".apk"))
+    }
 }

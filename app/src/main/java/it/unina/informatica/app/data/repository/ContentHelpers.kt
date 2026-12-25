@@ -1262,4 +1262,55 @@ object ContentHelpers {
             append(shareUrl)
         }
     }
+
+    /**
+     * Compone il testo della notifica pre-appello omettendo in modo pulito docente e/o canale se vuoti.
+     */
+    fun buildExamReminderNotificationBody(whenText: String, prof: String, channel: String): String {
+        val cleanWhen = whenText.trim()
+        val cleanProf = prof.trim()
+        val cleanChannel = channel.trim()
+        val details = when {
+            cleanProf.isNotEmpty() && cleanChannel.isNotEmpty() -> "$cleanProf ($cleanChannel)"
+            cleanProf.isNotEmpty() -> cleanProf
+            cleanChannel.isNotEmpty() -> cleanChannel
+            else -> ""
+        }
+        val prefix = if (details.isNotEmpty()) "$cleanWhen • $details" else cleanWhen
+        return "$prefix. Verifica la prenotazione su Segrepass!"
+    }
+
+    /**
+     * Accetta solo URL HTTPS ufficiali delle GitHub Releases dell'app Android UNINA Informatica,
+     * rifiutando HTTP, host estranei, altri repository GitHub, userinfo `@` e caratteri di controllo.
+     */
+    fun isTrustedApkReleaseUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.any { it == '\r' || it == '\n' || it == '\u0000' }) return false
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+        if (!"https".equals(uri.scheme, ignoreCase = true)) return false
+        if (uri.rawUserInfo != null) return false
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+        val rawPath = uri.rawPath.orEmpty()
+        if (rawPath.isEmpty() || rawPath.contains("..")) return false
+        return when (host) {
+            "github.com" -> rawPath.startsWith("/Carloj005/UNINA-INFORMATICA-Android/releases/")
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com" -> true
+            else -> false
+        }
+    }
+
+    /**
+     * Sanitizza un tag release in un nome file sicuro per la cache APK, impedendo path traversal.
+     */
+    fun safeUpdateApkFileName(tagName: String): String {
+        val cleaned = tagName.trim()
+            .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+            .replace(Regex("""\.{2,}"""), "_")
+            .trim('.', '_', '-')
+            .take(64)
+        return if (cleaned.isEmpty()) "unina-update.apk" else "unina-$cleaned.apk"
+    }
 }

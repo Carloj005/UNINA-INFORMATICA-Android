@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -284,9 +287,16 @@ fun CourseDetailScreen(
     val isDark = LocalIsDarkTheme.current
     val tone = CoursePalette.toneFor(course.name)
     val listState = rememberLazyListState()
-    val overColoredHeader by remember {
+    val statusBarHeightPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val overColoredHeader by remember(statusBarHeightPx) {
         derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 260
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) {
+                listState.firstVisibleItemIndex == 0
+            } else {
+                val header = visible.firstOrNull { it.index == 0 }
+                header != null && (header.offset + header.size) > (statusBarHeightPx / 2).coerceAtLeast(1)
+            }
         }
     }
     StatusBarLightIconsEffect(lightIcons = if (overColoredHeader) !tone.isLightFill else isDark)
@@ -850,68 +860,106 @@ fun CourseDetailScreen(
                     }
                 }
             }
-            itemsIndexed(filteredFiles, key = { _, f -> f.urlPath }) { idx, f ->
-                val done = f.urlPath in completedChecklist
-                val isOffline = f.urlPath in offlinePaths
-                val isFav = f.urlPath in favorites
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                ) {
-                    if (idx > 0) UninaDivider()
-                    Row(
+            if (filteredFiles.isEmpty()) {
+                item {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenFile(f) }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(ext.tile)
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.Start,
                     ) {
-                        UninaCheckbox(
-                            checked = done,
-                            onToggle = { onToggleChecklist(f.urlPath) },
+                        Text(
+                            text = "Nessun file con questi filtri",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.5.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = cleanDisplayFileName(f.name),
-                                fontFamily = ArchivoFonts.body,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.5.sp,
-                                lineHeight = 20.sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val line1 = listOfNotNull(
-                                categoryDisplayIt(f.cat),
-                                if (hasMultiProfFiles && f.prof.isNotBlank()) ContentHelpers.cleanProfName(f.prof) else null,
-                                f.subpath.takeIf { it.isNotBlank() },
-                            ).joinToString(" · ")
-                            val line2 = listOfNotNull(
-                                f.dateDisplay.takeIf { it.isNotBlank() },
-                                if (f.size > 0) ContentHelpers.formatBytes(f.size) else null,
-                                if (isOffline) "offline" else null,
-                            ).joinToString(" · ")
-                            Text(
-                                text = if (line2.isNotBlank()) "$line1\n$line2" else line1,
-                                fontFamily = ArchivoFonts.body,
-                                fontSize = 13.5.sp,
-                                lineHeight = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(
-                            onClick = { onToggleFavorite(f.urlPath) },
-                            modifier = Modifier.size(40.dp),
+                        Text(
+                            text = "La combinazione di categoria e docente selezionata non ha materiali disponibili.",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        UninaPillButton(
+                            text = "Mostra tutti i file",
+                            primary = true,
+                            onClick = {
+                                selectedCat = "Tutti"
+                                selectedProf = "Tutti"
+                            },
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(filteredFiles, key = { _, f -> f.urlPath }) { idx, f ->
+                    val done = f.urlPath in completedChecklist
+                    val isOffline = f.urlPath in offlinePaths
+                    val isFav = f.urlPath in favorites
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                    ) {
+                        if (idx > 0) UninaDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenFile(f) }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = if (isFav) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                contentDescription = if (isFav) "Rimuovi dai preferiti" else "Salva nei preferiti",
-                                tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            UninaCheckbox(
+                                checked = done,
+                                onToggle = { onToggleChecklist(f.urlPath) },
                             )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = cleanDisplayFileName(f.name),
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 20.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val line1 = listOfNotNull(
+                                    categoryDisplayIt(f.cat),
+                                    if (hasMultiProfFiles && f.prof.isNotBlank()) ContentHelpers.cleanProfName(f.prof) else null,
+                                    f.subpath.takeIf { it.isNotBlank() },
+                                ).joinToString(" · ")
+                                val line2 = listOfNotNull(
+                                    f.dateDisplay.takeIf { it.isNotBlank() },
+                                    if (f.size > 0) ContentHelpers.formatBytes(f.size) else null,
+                                    if (isOffline) "offline" else null,
+                                ).joinToString(" · ")
+                                Text(
+                                    text = if (line2.isNotBlank()) "$line1\n$line2" else line1,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onToggleFavorite(f.urlPath) },
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = if (isFav) "Rimuovi dai preferiti" else "Salva nei preferiti",
+                                    tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

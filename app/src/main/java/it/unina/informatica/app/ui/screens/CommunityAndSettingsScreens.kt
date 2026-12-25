@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -120,6 +121,22 @@ private val COMMUNITY_OTHER_CHANNELS = listOf(
     ),
 )
 
+private val SelectedAttachmentsSaver = listSaver<List<SelectedAttachment>, Any>(
+    save = { list ->
+        list.flatMap { att -> listOf(att.uri.toString(), att.name, att.sizeBytes, att.mimeType) }
+    },
+    restore = { flat ->
+        flat.chunked(4).mapNotNull { chunk ->
+            if (chunk.size < 4) return@mapNotNull null
+            val uriStr = chunk[0] as? String ?: return@mapNotNull null
+            val name = chunk[1] as? String ?: return@mapNotNull null
+            val size = (chunk[2] as? Number)?.toLong() ?: 0L
+            val mime = chunk[3] as? String ?: "application/octet-stream"
+            SelectedAttachment(Uri.parse(uriStr), name, size, mime)
+        }
+    },
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommunityScreen(
@@ -153,7 +170,15 @@ fun CommunityScreen(
     var teamsCode by rememberSaveable { mutableStateOf("") }
     var contact by rememberSaveable { mutableStateOf("") }
     var includeDiagnostics by rememberSaveable { mutableStateOf(true) }
-    var attachments by remember { mutableStateOf<List<SelectedAttachment>>(emptyList()) }
+    val initialAttachmentKey = remember(initialAttachmentUris) {
+        initialAttachmentUris.joinToString("|") { it.toString() }
+    }
+    var attachments by rememberSaveable(stateSaver = SelectedAttachmentsSaver) {
+        mutableStateOf(emptyList())
+    }
+    var initialAttachmentsApplied by rememberSaveable(initialAttachmentKey) {
+        mutableStateOf(false)
+    }
     var attachmentWarning by remember { mutableStateOf<String?>(null) }
 
     fun addSelectedUris(uris: List<Uri>) {
@@ -183,9 +208,10 @@ fun CommunityScreen(
         attachmentWarning = warnings.firstOrNull()
     }
 
-    LaunchedEffect(initialAttachmentUris) {
-        if (initialAttachmentUris.isNotEmpty()) {
+    LaunchedEffect(initialAttachmentKey) {
+        if (!initialAttachmentsApplied && initialAttachmentUris.isNotEmpty()) {
             addSelectedUris(initialAttachmentUris)
+            initialAttachmentsApplied = true
         }
     }
 

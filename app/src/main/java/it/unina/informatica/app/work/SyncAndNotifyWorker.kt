@@ -88,7 +88,11 @@ class SyncAndNotifyWorker(
                                     channelId = NotificationHelper.CHANNEL_EXAMS,
                                     notificationId = key.hashCode(),
                                     title = "Promemoria esame: ${entry.course}",
-                                    body = "$whenText • ${entry.prof} (${entry.channel}). Verifica la prenotazione su Segrepass!",
+                                    body = ContentHelpers.buildExamReminderNotificationBody(
+                                        whenText = whenText,
+                                        prof = entry.prof,
+                                        channel = entry.channel,
+                                    ),
                                     destination = "agenda",
                                 )
                                 repo.prefs.markExamNotified(key)

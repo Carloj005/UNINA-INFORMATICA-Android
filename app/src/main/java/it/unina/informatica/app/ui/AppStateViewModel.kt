@@ -841,15 +841,24 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // In-app GitHub Releases Auto-Updater con verifica SHA-256
-    fun downloadAndInstallUpdate(context: Context) {
+    // In-app GitHub Releases Auto-Updater con verifica URL trusted e SHA-256
+    fun downloadAndInstallUpdate(context: Context = app) {
         if (_apkDownload.value.downloading) return
         val rel = appRelease.value
         if (!ContentHelpers.hasNewerRelease(rel, BuildConfig.VERSION_CODE)) return
+        if (!ContentHelpers.isTrustedApkReleaseUrl(rel.apkUrl)) {
+            _apkDownload.value = ApkDownloadState(
+                downloading = false,
+                error = "URL aggiornamento non attendibile. Scarica la release ufficiale da GitHub.",
+            )
+            return
+        }
+        val appContext = app.applicationContext
         viewModelScope.launch {
             _apkDownload.value = ApkDownloadState(downloading = true, progressPct = 0)
             runCatching {
-                val outFile = File(File(context.cacheDir, "updates").apply { mkdirs() }, "unina-${rel.tagName}.apk")
+                val safeName = ContentHelpers.safeUpdateApkFileName(rel.tagName)
+                val outFile = File(File(appContext.cacheDir, "updates").apply { mkdirs() }, safeName)
                 val actualSha = repo.api.downloadFile(rel.apkUrl, outFile) { done, total ->
                     if (total > 0) {
                         _apkDownload.value = ApkDownloadState(
@@ -865,7 +874,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                 outFile
             }.onSuccess { apkFile ->
                 _apkDownload.value = ApkDownloadState(downloading = false, progressPct = 100)
-                SystemIntents.installApk(context, apkFile)
+                SystemIntents.installApk(appContext, apkFile)
             }.onFailure { err ->
                 _apkDownload.value = ApkDownloadState(downloading = false, error = err.message ?: "Download fallito")
             }
