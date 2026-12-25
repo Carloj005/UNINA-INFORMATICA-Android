@@ -234,10 +234,10 @@ fun AgendaScreen(
                 val okMonth = selectedMonth.isBlank() || monthKeyOf(d) == selectedMonth
                 okTime && okMonth
             }
-            if (matchingDates.isEmpty()) {
-                null
-            } else {
-                entry to matchingDates
+            when {
+                matchingDates.isNotEmpty() -> entry to matchingDates
+                selectedMonth.isBlank() && entry.dates.isEmpty() && entry.note.isNotBlank() -> entry to emptyList()
+                else -> null
             }
         }.sortedBy { (_, dates) ->
             dates.mapNotNull { d ->

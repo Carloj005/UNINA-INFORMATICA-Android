@@ -284,4 +284,44 @@ class ContentHelpersTest {
         assertTrue(ContentHelpers.matchesExamRegolamento("Vecchio Regolamento", ExamRegolamentoFilter.VECCHIO))
         assertTrue(ContentHelpers.matchesExamRegolamento("Vecchio Regolamento", ExamRegolamentoFilter.TUTTI))
     }
+
+    @Test
+    fun keepsNoteOnlyExamEntriesWithoutDates() {
+        val claEnglish = ExamCalendarEntryDto(
+            id = "cal-cla",
+            course = "Inglese (CLA)",
+            prof = "",
+            dates = emptyList(),
+            note = "Prove gestite dal Centro Linguistico di Ateneo (CLA)",
+        )
+        val lmElective = ExamCalendarEntryDto(
+            id = "cal-pdc",
+            course = "Parallel and distributed computing",
+            prof = "Antonio Maratea",
+            dates = emptyList(),
+            note = "Consultare il calendario di Laurea Magistrale",
+        )
+        assertTrue(ContentHelpers.isRealExamEntry(claEnglish))
+        assertTrue(ContentHelpers.isRealExamEntry(lmElective))
+    }
+
+    @Test
+    fun rejectsBrokenBlankExamEntryWithoutDatesAndNote() {
+        val emptyRow = ExamCalendarEntryDto(
+            id = "cal-29",
+            course = "Riga spezzata",
+            prof = "",
+            dates = emptyList(),
+            note = "",
+        )
+        val blankNoteRow = ExamCalendarEntryDto(
+            id = "cal-30",
+            course = "Riga vuota",
+            prof = "   ",
+            dates = emptyList(),
+            note = "   ",
+        )
+        assertFalse(ContentHelpers.isRealExamEntry(emptyRow))
+        assertFalse(ContentHelpers.isRealExamEntry(blankNoteRow))
+    }
 }

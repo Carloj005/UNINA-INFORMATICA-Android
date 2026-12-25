@@ -317,19 +317,34 @@ fun semesterLabelIt(raw: String): String {
 }
 
 /**
- * Imposta temporaneamente icone chiare o scure nella status bar per schermate full-bleed colorate/scure,
- * ripristinando automaticamente il tema corrente quando la schermata viene chiusa.
+ * Imposta temporaneamente icone chiare o scure nella status bar (e opzionalmente nella navigation bar)
+ * per schermate full-bleed colorate/scure, ripristinando automaticamente il tema corrente alla chiusura.
  */
 @Composable
-fun StatusBarLightIconsEffect(lightIcons: Boolean) {
+fun StatusBarLightIconsEffect(
+    lightIcons: Boolean,
+    applyNavBar: Boolean = false,
+) {
     val view = LocalView.current
     val isDark = LocalIsDarkTheme.current
-    DisposableEffect(view, lightIcons, isDark) {
+    DisposableEffect(view, lightIcons, applyNavBar, isDark) {
         val window = (view.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.isAppearanceLightStatusBars = !lightIcons
+        if (applyNavBar) {
+            controller?.isAppearanceLightNavigationBars = !lightIcons
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window?.isNavigationBarContrastEnforced = false
+            }
+        }
         onDispose {
             controller?.isAppearanceLightStatusBars = !isDark
+            if (applyNavBar) {
+                controller?.isAppearanceLightNavigationBars = !isDark
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window?.isNavigationBarContrastEnforced = true
+                }
+            }
         }
     }
 }
@@ -1354,7 +1369,7 @@ fun ExamDateColumn(
             style = TextStyle(fontFeatureSettings = "tnum"),
         )
         Text(
-            text = parsed?.let { monthShortIt(it.monthValue) } ?: "",
+            text = parsed?.let { monthShortIt(it.monthValue) } ?: if (isoDate.isBlank()) "info" else "",
             fontFamily = ArchivoFonts.body,
             fontWeight = FontWeight.Medium,
             fontSize = 13.5.sp,

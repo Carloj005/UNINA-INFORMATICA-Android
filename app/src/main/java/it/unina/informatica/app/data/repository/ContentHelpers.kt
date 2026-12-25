@@ -91,7 +91,7 @@ object ContentHelpers {
      */
     fun isRealExamEntry(entry: ExamCalendarEntryDto): Boolean {
         val profLow = entry.prof.trim().lowercase(Locale.ITALIAN)
-        if (profLow.isBlank()) return entry.dates.isNotEmpty()
+        if (profLow.isBlank()) return entry.dates.isNotEmpty() || entry.note.isNotBlank()
         val noteMarkers = listOf(
             "mutua ",
             "tabella precedente",

@@ -177,7 +177,7 @@ fun FileViewerScreen(
 
     val useDarkCanvas = localFile != null && (file.isImage || (file.isPdf && pdfDarkMode))
     if (useDarkCanvas) {
-        StatusBarLightIconsEffect(lightIcons = true)
+        StatusBarLightIconsEffect(lightIcons = true, applyNavBar = true)
     }
     val screenBg = if (useDarkCanvas) DarkCanvasBg else MaterialTheme.colorScheme.background
     val barTitleColor = if (useDarkCanvas) Color(0xFFF1F5F9) else MaterialTheme.colorScheme.onBackground
@@ -761,6 +761,8 @@ private val MD_INLINE_TOKEN_REGEX = Regex(
     """\[([^\]\n]+)\]\((https?://[^)\s]+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*"""
 )
 
+private val MD_TABLE_SEP_REGEX = Regex("""^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$""")
+
 private fun renderRichMarkdown(
     markdown: String,
     dark: Boolean,
@@ -805,6 +807,41 @@ private fun renderRichMarkdown(
                     append(rawLine)
                 }
                 if (idx < lines.lastIndex) append('\n')
+                return@forEachIndexed
+            }
+
+            // Salta righe separatore tabella Markdown (`| :--- | :--- |`)
+            if (MD_TABLE_SEP_REGEX.matches(trimmed)) {
+                return@forEachIndexed
+            }
+
+            // Tabelle Markdown: salta intestazione se seguita da separatore, rendi righe dati come elenco leggibile mobile
+            if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.count { it == '|' } >= 2) {
+                val nextTrimmed = lines.getOrNull(idx + 1)?.trim().orEmpty()
+                if (MD_TABLE_SEP_REGEX.matches(nextTrimmed)) {
+                    return@forEachIndexed
+                }
+                val cells = trimmed
+                    .removePrefix("|")
+                    .removeSuffix("|")
+                    .split('|')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                if (cells.isNotEmpty()) {
+                    append("• ")
+                    appendMarkdownInline(cells[0], linkStyles, inlineCodeStyle, onOpenUrl)
+                    if (cells.size >= 2) {
+                        append(" — ")
+                        appendMarkdownInline(cells[1], linkStyles, inlineCodeStyle, onOpenUrl)
+                    }
+                    if (cells.size >= 3) {
+                        append("\n   ")
+                        withStyle(SpanStyle(color = quoteColor, fontSize = 14.sp)) {
+                            appendMarkdownInline(cells.drop(2).joinToString(" · "), linkStyles, inlineCodeStyle, onOpenUrl)
+                        }
+                    }
+                    if (idx < lines.lastIndex) append('\n')
+                }
                 return@forEachIndexed
             }
 
@@ -887,12 +924,12 @@ private fun AnnotatedString.Builder.appendMarkdownInline(
             }
             m.groups[4] != null -> {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(m.groups[4]!!.value)
+                    appendMarkdownInline(m.groups[4]!!.value, linkStyles, inlineCodeStyle, onOpenUrl)
                 }
             }
             m.groups[5] != null -> {
                 withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                    append(m.groups[5]!!.value)
+                    appendMarkdownInline(m.groups[5]!!.value, linkStyles, inlineCodeStyle, onOpenUrl)
                 }
             }
         }

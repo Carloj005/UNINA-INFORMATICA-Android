@@ -590,14 +590,25 @@ fun ArchiveScreen(
             matchingCount = previewCount,
             onSelectYear = { yr ->
                 selectedYear = yr
-                if (selectedCourse.isNotBlank()) {
+                var effectiveCourse = selectedCourse
+                if (effectiveCourse.isNotBlank()) {
                     val stillValid = baseForCounts.any {
-                        (yr == "Tutti" || it.yearGroup.equals(yr, true)) && it.course.equals(selectedCourse, true)
+                        (yr == "Tutti" || it.yearGroup.equals(yr, true)) && it.course.equals(effectiveCourse, true)
                     }
                     if (!stillValid) {
                         selectedCourse = ""
-                        selectedProf = ""
+                        effectiveCourse = ""
                         selectedSubpath = ""
+                    }
+                }
+                if (selectedProf.isNotBlank()) {
+                    val profStillValid = baseForCounts.any {
+                        (yr == "Tutti" || it.yearGroup.equals(yr, true)) &&
+                            (effectiveCourse.isBlank() || it.course.equals(effectiveCourse, true)) &&
+                            it.prof.equals(selectedProf, true)
+                    }
+                    if (!profStillValid) {
+                        selectedProf = ""
                     }
                 }
                 visibleLimit = 80
