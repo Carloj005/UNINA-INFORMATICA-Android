@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -126,11 +127,13 @@ fun FlashcardsScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .fillMaxWidth(),
         ) {
             if (availableDecks.size > 1) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(availableDecks, key = { it.urlPath }) { deck ->
                         UninaFilterChip(
                             label = CoursePalette.shortName(deck.course),
@@ -142,6 +145,12 @@ fun FlashcardsScreen(
                 Spacer(Modifier.height(16.dp))
             }
 
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
             when {
                 loading -> {
                     Column(
@@ -316,6 +325,7 @@ fun FlashcardsScreen(
                     }
                 }
             }
+            }
         }
 
         // Barra azioni sticky in basso (.piede)
@@ -394,7 +404,7 @@ fun PomodoroScreen(
             .map { it.name }
         val pinned = base.filter { it in pinnedCourses }
         val result = linkedSetOf<String>()
-        if (state.courseName != "Studio generale") result += state.courseName
+        result += state.courseName
         result.addAll(pinned)
         result.addAll(base)
         result += "Studio generale"
@@ -420,74 +430,86 @@ fun PomodoroScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 44.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 44.dp),
         ) {
             // Card Hero Timer gigante colorata del corso (.timer)
             item {
-                Column(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
                         .clip(RoundedCornerShape(32.dp))
                         .background(activeTone.fill)
                         .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = state.courseName,
-                        fontFamily = ArchivoFonts.body,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
-                        color = activeTone.onFill,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Text(
-                        text = String.format(Locale.ITALIAN, "%02d:%02d", mins, secs),
-                        fontFamily = ArchivoFonts.ultraCondensedNum,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 112.sp,
-                        lineHeight = 98.sp,
-                        color = activeTone.onFill,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
-                    if (progress > 0.005f) {
-                        Spacer(Modifier.height(16.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(activeTone.onFill.copy(alpha = 0.25f)),
-                        ) {
+                    val timerSize = when {
+                        maxWidth < 290.dp -> 86.sp
+                        maxWidth < 330.dp -> 98.sp
+                        else -> 112.sp
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = state.courseName,
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            color = activeTone.onFill,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        Text(
+                            text = String.format(Locale.ITALIAN, "%02d:%02d", mins, secs),
+                            fontFamily = ArchivoFonts.ultraCondensedNum,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = timerSize,
+                            lineHeight = timerSize * 0.88f,
+                            color = activeTone.onFill,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (progress > 0.005f) {
+                            Spacer(Modifier.height(16.dp))
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                    .fillMaxHeight()
+                                    .fillMaxWidth()
+                                    .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(activeTone.onFill),
+                                    .background(activeTone.onFill.copy(alpha = 0.25f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(activeTone.onFill),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(24.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            HeroTranslucentButton(
+                                text = if (state.isRunning) "Pausa" else "Avvia",
+                                icon = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                onFill = activeTone.onFill,
+                                onClick = onToggle,
+                                modifier = Modifier.weight(1f),
+                            )
+                            HeroTranslucentButton(
+                                text = "Azzera",
+                                icon = Icons.Rounded.Replay,
+                                onFill = activeTone.onFill,
+                                onClick = onReset,
+                                modifier = Modifier.weight(1f),
                             )
                         }
-                    }
-                    Spacer(Modifier.height(24.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        HeroTranslucentButton(
-                            text = if (state.isRunning) "Pausa" else "Avvia",
-                            icon = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            onFill = activeTone.onFill,
-                            onClick = onToggle,
-                            modifier = Modifier.weight(1f),
-                        )
-                        HeroTranslucentButton(
-                            text = "Azzera",
-                            icon = Icons.Rounded.Replay,
-                            onFill = activeTone.onFill,
-                            onClick = onReset,
-                            modifier = Modifier.weight(1f),
-                        )
                     }
                 }
             }
@@ -495,7 +517,10 @@ fun PomodoroScreen(
             // Durate (25 / 45 / 50 / 60 min)
             item {
                 Spacer(Modifier.height(18.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(listOf(25, 45, 50, 60)) { m ->
                         UninaFilterChip(
                             label = "$m min",
@@ -509,12 +534,12 @@ fun PomodoroScreen(
             // "Cosa studi" — righe borderless con quadratino colorato + spunta
             item {
                 Spacer(Modifier.height(28.dp))
-                UninaSectionHeader(title = "Cosa studi")
+                UninaSectionHeader(title = "Cosa studi", modifier = Modifier.padding(horizontal = 20.dp))
             }
             itemsIndexed(visibleCourseNames, key = { _, name -> "pom_$name" }) { idx, name ->
                 val tone = CoursePalette.toneFor(name)
                 val selected = state.courseName == name
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                     if (idx > 0) UninaDivider()
                     Row(
                         modifier = Modifier
@@ -558,7 +583,7 @@ fun PomodoroScreen(
                     UninaPillButton(
                         text = if (showAllCourses) "Mostrane meno" else "Tutti i corsi (${orderedCourseNames.size})",
                         onClick = { showAllCourses = !showAllCourses },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     )
                 }
             }
@@ -568,6 +593,7 @@ fun PomodoroScreen(
                 Spacer(Modifier.height(30.dp))
                 UninaSectionHeader(
                     title = "Ultimi 7 giorni",
+                    modifier = Modifier.padding(horizontal = 20.dp),
                     trailing = if (weeklyMinutes > 0) {
                         {
                             Text(
@@ -589,6 +615,7 @@ fun PomodoroScreen(
                         icon = Icons.Rounded.Timer,
                         title = "Nessuna sessione completata",
                         subtitle = "Completa un ciclo Pomodoro per tenere traccia delle ore dedicate a ogni esame.",
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 }
             } else {
@@ -598,7 +625,7 @@ fun PomodoroScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 10.dp),
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

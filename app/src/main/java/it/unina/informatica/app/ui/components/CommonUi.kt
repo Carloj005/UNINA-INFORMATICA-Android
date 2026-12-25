@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -504,16 +505,17 @@ fun PillSegmentedControl(
                     .clip(RoundedCornerShape(22.dp))
                     .background(if (selected) activeBg else Color.Transparent)
                     .clickable { onSelect(idx) }
-                    .padding(horizontal = if (compact) 4.dp else 10.dp),
+                    .padding(horizontal = if (compact) 2.dp else 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    fontFamily = ArchivoFonts.body,
-                    fontSize = if (compact) 14.sp else 15.sp,
+                    fontFamily = if (compact) ArchivoFonts.condensedTime else ArchivoFonts.body,
+                    fontSize = if (compact) 13.5.sp else 15.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1022,6 +1024,8 @@ fun HeroLessonBlock(
                     fontSize = roomFontSize,
                     lineHeight = roomFontSize * 0.85f,
                     color = tone.onFill,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 if (campus.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
@@ -1158,12 +1162,13 @@ fun TimelineLessonRow(
     val tone = CoursePalette.toneFor(courseName)
     val shortRoom = roomCode.replace("Aula ", "", ignoreCase = true).trim()
 
+    val vertPad = if (isFinished) 10.dp else 14.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .heightIn(min = if (isFinished) 48.dp else 76.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = if (isFinished) 8.dp else 12.dp),
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1173,13 +1178,15 @@ fun TimelineLessonRow(
             fontSize = 16.5.sp,
             color = if (isFinished) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
             style = TextStyle(fontFeatureSettings = "tnum"),
-            modifier = Modifier.width(46.dp),
+            modifier = Modifier
+                .width(46.dp)
+                .padding(vertical = vertPad),
         )
         Spacer(Modifier.width(10.dp))
         Box(
             modifier = Modifier
                 .width(24.dp)
-                .height(if (isFinished) 44.dp else 64.dp),
+                .fillMaxHeight(),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
@@ -1224,7 +1231,11 @@ fun TimelineLessonRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = vertPad),
+        ) {
             Text(
                 text = courseName,
                 fontFamily = ArchivoFonts.body,
@@ -1255,6 +1266,9 @@ fun TimelineLessonRow(
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
                 color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(vertical = vertPad),
             )
         }
     }

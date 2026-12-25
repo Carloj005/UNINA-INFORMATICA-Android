@@ -154,12 +154,14 @@ object CoursePalette {
         "basi di dati" to 9,
         "programmazione object oriented" to 10,
         "programmazione object-oriented" to 10,
+        "object orientation" to 10,
         "analisi e progettazione di strutture dati" to 2,
         "elementi di informatica teorica" to 1,
         "fisica generale 1" to 0,
         "fisica generale i" to 0,
         "geometria" to 4,
         "analisi e progettazione di algoritmi" to 5,
+        "algoritmi i" to 5,
         "linguaggi di programmazione 1" to 7,
         "linguaggi di programmazione" to 7,
         "metodi statistici per l'informazione" to 6,
@@ -192,8 +194,10 @@ object CoursePalette {
         "Parallel and Distributed Computing" to "Parallel Computing",
     )
 
+    private val PAREN_SUFFIX_REGEX = Regex("""\s*\([^)]*\)""")
+
     fun toneFor(courseName: String): CourseTone {
-        val key = courseName.trim().lowercase()
+        val key = courseName.replace(PAREN_SUFFIX_REGEX, "").trim().lowercase()
         val fixed = fixedCourseIndex[key]
         if (fixed != null) return palette[fixed % palette.size]
         val hash = (key.hashCode() and 0x7fffffff) % palette.size
@@ -476,14 +480,18 @@ fun UninaTheme(
     }
 
     val extended = if (isDark) {
-        if (amoledDark) {
-            DarkExtendedColors.copy(
+        when {
+            amoledDark -> DarkExtendedColors.copy(
                 tile = Color(0xFF141B29),
                 nav = Color(0xFF0A0E16),
                 line = Color(0xFF22304A),
             )
-        } else {
-            DarkExtendedColors
+            useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> DarkExtendedColors.copy(
+                tile = colorScheme.surfaceVariant,
+                nav = colorScheme.surfaceContainer,
+                line = colorScheme.outlineVariant,
+            )
+            else -> DarkExtendedColors
         }
     } else if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         LightExtendedColors.copy(

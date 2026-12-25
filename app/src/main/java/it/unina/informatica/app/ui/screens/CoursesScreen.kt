@@ -124,13 +124,15 @@ fun CoursesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Spacer(Modifier.height(8.dp))
-        UninaTopBar(title = "Corsi")
+        UninaTopBar(title = "Corsi", modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             items(COURSE_YEAR_FILTERS) { (key, label) ->
                 UninaFilterChip(
                     label = label,
@@ -150,9 +152,10 @@ fun CoursesScreen(
                 } else {
                     "Sincronizza il catalogo dalla schermata Oggi."
                 },
+                modifier = Modifier.padding(horizontal = 20.dp),
             )
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                 itemsIndexed(filtered, key = { _, c -> c.name }) { idx, course ->
                     val isPinned = course.name in pinnedCourses
                     val cfu = CareerCalculator.parseCfu(course.cfu)

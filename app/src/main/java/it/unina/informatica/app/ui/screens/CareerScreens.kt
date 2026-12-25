@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -686,17 +688,16 @@ private fun GraduationTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 44.dp),
+        contentPadding = PaddingValues(top = 16.dp, bottom = 44.dp),
     ) {
         // Hero voto finale / obiettivo
         item {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = if (pochi) 32.dp else 24.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = if (pochi) 32.dp else 24.dp),
             ) {
+                val narrow = maxWidth < 340.dp
                 val bigNumber = when {
                     !pochi -> summary.projectedFinalScore.toString()
                     targetReachable -> fmt1(needed110!!)
@@ -708,24 +709,38 @@ private fun GraduationTab(
                     targetReachable -> "di media per\narrivare a 110"
                     else -> "su 110, il massimo\ncon questi bonus"
                 }
-                Text(
-                    text = bigNumber,
-                    fontFamily = ArchivoFonts.ultraCondensedNum,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = if (bigNumber.length >= 4) 114.sp else 134.sp,
-                    lineHeight = if (bigNumber.length >= 4) 94.sp else 108.sp,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
-                Text(
-                    text = bigDesc,
-                    fontFamily = ArchivoFonts.body,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.5.sp,
-                    lineHeight = 21.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
+                val numSize = when {
+                    narrow && bigNumber.length >= 4 -> 92.sp
+                    narrow -> 108.sp
+                    bigNumber.length >= 4 -> 114.sp
+                    else -> 134.sp
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        text = bigNumber,
+                        fontFamily = ArchivoFonts.ultraCondensedNum,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = numSize,
+                        lineHeight = numSize * 0.82f,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = bigDesc,
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = if (narrow) 14.5.sp else 15.5.sp,
+                        lineHeight = if (narrow) 19.sp else 21.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
             }
         }
 
@@ -743,6 +758,7 @@ private fun GraduationTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
                     .height(396.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
@@ -1081,6 +1097,7 @@ private fun GraduationTab(
         item {
             val lodeTarget = max(rules.lode.minWeightedAverage30, minAvg110)
             val neededLode = CareerCalculator.requiredAverageForRemaining(backups, lodeTarget, totalGradedCfu)
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             if (pochi) {
                 Spacer(Modifier.height(28.dp))
                 val heading = when (backups.size) {
@@ -1145,6 +1162,7 @@ private fun GraduationTab(
                     }
                 }
             }
+            }
         }
 
         // Simulatore What-If con tastierino 7 colonne
@@ -1152,10 +1170,16 @@ private fun GraduationTab(
             item {
                 val tone = CoursePalette.toneFor(whatIfNode.course.name)
                 Spacer(Modifier.height(30.dp))
-                UninaSectionHeader(title = if (backups.isNotEmpty()) "E con il prossimo esame?" else "E con il primo esame?")
+                UninaSectionHeader(
+                    title = if (backups.isNotEmpty()) "E con il prossimo esame?" else "E con il primo esame?",
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
                 Spacer(Modifier.height(6.dp))
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(unlockedMandatory, key = { it.course.name }) { node ->
                         UninaFilterChip(
                             label = CoursePalette.shortName(node.course.name),
@@ -1165,6 +1189,7 @@ private fun GraduationTab(
                     }
                 }
 
+                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = if (pochi) "Sotto ogni voto trovi la media che ti servirà dopo."
@@ -1234,6 +1259,7 @@ private fun GraduationTab(
                     lineHeight = 22.sp,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+                }
             }
         }
     }
@@ -1815,26 +1841,39 @@ private fun PrerequisiteTreeBranch(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp)
+                    .padding(start = 22.dp)
                     .clickable { onTapNode(child) }
                     .drawWithContent {
                         val strokeW = 2.dp.toPx()
-                        val curveY = 30.dp.toPx().coerceAtMost(size.height * 0.65f)
+                        val x = 2.dp.toPx()
+                        val curveY = 26.dp.toPx().coerceAtMost(size.height * 0.65f)
                         val curveR = 14.dp.toPx()
-                        val branchEndX = 20.dp.toPx()
+                        val branchEndX = x + 20.dp.toPx()
+                        val elbowStartY = (curveY - curveR).coerceAtLeast(0f)
 
                         if (!isLast) {
+                            // Tronco verticale continuo in blu pieno senza sovrapposizioni
                             drawLine(
                                 color = primaryCol,
-                                start = Offset(0f, 0f),
-                                end = Offset(0f, size.height),
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
                                 strokeWidth = strokeW,
                             )
+                        } else {
+                            // Segmento verticale fino all'inizio curva per l'ultimo nodo
+                            drawLine(
+                                color = if (isDirect) primaryCol else mutedCol,
+                                start = Offset(x, 0f),
+                                end = Offset(x, elbowStartY),
+                                strokeWidth = strokeW,
+                                pathEffect = if (isDirect) null else PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+                            )
                         }
+
+                        // Curva ad L pulita che parte esattamente dal giunto (elbowStartY)
                         val lPath = Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(0f, (curveY - curveR).coerceAtLeast(0f))
-                            quadraticTo(0f, curveY, curveR, curveY)
+                            moveTo(x, elbowStartY)
+                            quadraticTo(x, curveY, x + curveR, curveY)
                             lineTo(branchEndX, curveY)
                         }
                         drawPath(
@@ -1847,7 +1886,7 @@ private fun PrerequisiteTreeBranch(
                         )
                         drawContent()
                     }
-                    .padding(start = 30.dp, top = 16.dp, bottom = 6.dp),
+                    .padding(start = 32.dp, top = 16.dp, bottom = 6.dp),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -1996,7 +2035,7 @@ fun ExamPathScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 44.dp),
         ) {
             if (prereqNodes.isNotEmpty()) {
-                items(prereqNodes, key = { "pre_${it.course.name}" }) { preNode ->
+                itemsIndexed(prereqNodes, key = { _, n -> "pre_${n.course.name}" }) { idx, preNode ->
                     val preRec = recordsByNorm[CareerCalculator.normalizeName(preNode.course.name)]
                     val subtitle = when (preNode.unlockState) {
                         CourseUnlockState.PASSED -> "Superato"
@@ -2009,7 +2048,9 @@ fun ExamPathScreen(
                         subtitle = subtitle,
                         onClick = { onOpenExamPath(preNode.course) },
                     )
-                    Spacer(Modifier.height(8.dp))
+                    if (idx < prereqNodes.lastIndex) {
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
                 item {
                     PathConnectorRail(label = if (prereqNodes.size > 1) "servono per" else "serve per")
@@ -2318,7 +2359,7 @@ fun RegistraEsameBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 36.dp),
+                .padding(bottom = 36.dp),
         ) {
             if (allowElectivePicker && activeCourse.yearGroup == "Esami a Scelta" && availableElectives.size > 1) {
                 Text(
@@ -2326,9 +2367,13 @@ fun RegistraEsameBottomSheet(
                     fontFamily = ArchivoFonts.body,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(availableElectives, key = { it.name }) { el ->
                         UninaFilterChip(
                             label = CoursePalette.shortName(el.name),
@@ -2340,6 +2385,7 @@ fun RegistraEsameBottomSheet(
                 Spacer(Modifier.height(16.dp))
             }
 
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             // Header .chi
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2477,6 +2523,7 @@ fun RegistraEsameBottomSheet(
                     },
                     modifier = Modifier.weight(1f),
                 )
+            }
             }
         }
     }

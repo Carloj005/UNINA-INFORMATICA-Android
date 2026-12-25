@@ -6,6 +6,7 @@ import it.unina.informatica.app.data.model.GraduationRulesPayload
 import it.unina.informatica.app.data.model.GraduationTimeline
 import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.data.repository.CourseUnlockState
+import it.unina.informatica.app.ui.theme.CoursePalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -120,5 +121,21 @@ class CareerCalculatorTest {
         // When all graded CFU are already completed, requiredAverageForRemaining returns null
         val full = listOf(ExamRecordBackup("Tutti", cfu = 168, grade = 28))
         assertNull(CareerCalculator.requiredAverageForRemaining(full, minAvg, totalGradedCfu = 168))
+    }
+
+    @Test
+    fun coursePaletteNormalizesParentheticalSuffixesAndAliases() {
+        assertEquals(
+            CoursePalette.toneFor("Metodi Statistici per l'Informazione"),
+            CoursePalette.toneFor("Metodi Statistici per l'Informazione (AA 25-26)"),
+        )
+        assertEquals(
+            CoursePalette.toneFor("Programmazione Object Oriented"),
+            CoursePalette.toneFor("Object Orientation"),
+        )
+        assertEquals(
+            CoursePalette.toneFor("Analisi e Progettazione di Algoritmi"),
+            CoursePalette.toneFor("Algoritmi I"),
+        )
     }
 }

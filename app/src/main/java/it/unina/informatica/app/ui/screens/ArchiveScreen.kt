@@ -104,16 +104,16 @@ fun ArchiveScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Spacer(Modifier.height(8.dp))
-        UninaTopBar(title = "Archivio")
+        UninaTopBar(title = "Archivio", modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(8.dp))
         UninaSearchPill(
             value = query,
             onValueChange = { query = it },
             placeholder = "Cerca file, corsi, docenti",
+            modifier = Modifier.padding(horizontal = 20.dp),
         )
         Spacer(Modifier.height(14.dp))
 
@@ -123,6 +123,7 @@ fun ArchiveScreen(
                 options = listOf("Nomi e corsi", "Dentro i PDF"),
                 selectedIndex = if (fullTextMode) 1 else 0,
                 onSelect = { fullTextMode = it == 1 },
+                modifier = Modifier.padding(horizontal = 20.dp),
             )
             Spacer(Modifier.height(14.dp))
 
@@ -133,6 +134,7 @@ fun ArchiveScreen(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
                 Spacer(Modifier.height(6.dp))
                 if (fullTextResults.isEmpty()) {
@@ -144,9 +146,10 @@ fun ArchiveScreen(
                         } else {
                             "Prova con un termine più breve o diverso."
                         },
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                         itemsIndexed(fullTextResults, key = { idx, m -> "${m.urlPath}_${m.pageNumber}_$idx" }) { idx, match ->
                             FullTextResultRow(
                                 match = match,
@@ -179,6 +182,7 @@ fun ArchiveScreen(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
                 Spacer(Modifier.height(4.dp))
                 if (searchResults.isEmpty()) {
@@ -186,9 +190,10 @@ fun ArchiveScreen(
                         icon = Icons.Rounded.SearchOff,
                         title = "Nessun documento trovato",
                         subtitle = "Prova a cercare per sigla corso, argomento o cognome del docente.",
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                         itemsIndexed(searchResults.take(visibleLimit), key = { _, f -> f.urlPath }) { idx, f ->
                             ArchiveFileRow(
                                 file = f,
@@ -210,12 +215,16 @@ fun ArchiveScreen(
                     tabIdx = it
                     visibleLimit = 80
                 },
+                modifier = Modifier.padding(horizontal = 20.dp),
             )
 
             when (tabIdx) {
                 0 -> {
                     Spacer(Modifier.height(12.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         items(ARCHIVE_CATS) { (catKey, catLabel) ->
                             UninaFilterChip(
                                 label = catLabel,
@@ -238,6 +247,7 @@ fun ArchiveScreen(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                     Spacer(Modifier.height(4.dp))
                     if (list.isEmpty()) {
@@ -245,10 +255,11 @@ fun ArchiveScreen(
                             icon = Icons.Rounded.SearchOff,
                             title = "Nessun documento",
                             subtitle = "Sincronizza dalla schermata Oggi o cambia categoria.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     } else {
                         val shown = list.take(visibleLimit)
-                        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                             itemsIndexed(shown, key = { _, f -> f.urlPath }) { idx, f ->
                                 ArchiveFileRow(
                                     file = f,
@@ -279,6 +290,7 @@ fun ArchiveScreen(
                             icon = Icons.Rounded.CloudDone,
                             title = "Nessun file salvato",
                             subtitle = "I file che apri restano qui e si leggono anche senza rete. Il testo dei PDF diventa cercabile.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     } else {
                         val totalBytes = offlineFiles.sumOf { it.sizeBytes }
@@ -288,9 +300,10 @@ fun ArchiveScreen(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                         Spacer(Modifier.height(4.dp))
-                        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                             itemsIndexed(offlineFiles, key = { _, off -> off.urlPath }) { idx, off ->
                                 val resolved = filesByPath[off.urlPath] ?: CatalogFile(
                                     urlPath = off.urlPath,
@@ -374,9 +387,10 @@ fun ArchiveScreen(
                             icon = Icons.Rounded.BookmarkBorder,
                             title = "Nessun preferito",
                             subtitle = "Tocca il segnalibro su una slide o su una traccia per ritrovarla qui.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     } else {
-                        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                             itemsIndexed(favFiles, key = { _, f -> f.urlPath }) { idx, f ->
                                 ArchiveFileRow(
                                     file = f,

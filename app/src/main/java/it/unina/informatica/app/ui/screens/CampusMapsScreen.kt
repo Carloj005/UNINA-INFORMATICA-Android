@@ -1,5 +1,6 @@
 package it.unina.informatica.app.ui.screens
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import it.unina.informatica.app.data.model.CampusDto
 import it.unina.informatica.app.data.model.CampusPlaceDto
@@ -78,6 +83,7 @@ import it.unina.informatica.app.ui.components.UninaSubBar
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.DarkCanvasBg
 import it.unina.informatica.app.ui.theme.LocalDesignColors
+import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 
 private val MAP_CATEGORIES = listOf(
     "Tutti" to "Tutti",
@@ -155,7 +161,7 @@ fun CampusMapsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 44.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 44.dp),
         ) {
             if (campuses.isNotEmpty()) {
                 item {
@@ -168,6 +174,7 @@ fun CampusMapsScreen(
                             selectedCampusIdx = idx
                             focusedPlace = null
                         },
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                     Spacer(Modifier.height(16.dp))
                 }
@@ -185,6 +192,7 @@ fun CampusMapsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
                             .clip(RoundedCornerShape(28.dp))
                             .background(ext.deep)
                             .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
@@ -240,6 +248,7 @@ fun CampusMapsScreen(
             // Anteprima Mappa 270dp arrotondata 26dp con pulsante fullscreen in basso a destra
             currentCampus?.let { c ->
                 item(key = "campus_map_${c.id}") {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -294,6 +303,7 @@ fun CampusMapsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    }
                 }
             }
 
@@ -303,9 +313,13 @@ fun CampusMapsScreen(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = "Cerca aula, mensa, bus",
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
                 Spacer(Modifier.height(12.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(MAP_CATEGORIES) { (key, label) ->
                         UninaFilterChip(
                             label = label,
@@ -323,12 +337,13 @@ fun CampusMapsScreen(
                         icon = Icons.Rounded.LocationOn,
                         title = "Nessun luogo qui",
                         subtitle = "Prova un'altra categoria o l'altro campus.",
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 }
             } else {
                 itemsIndexed(filteredPlaces, key = { _, p -> p.id }) { idx, place ->
                     val isShortRoom = SHORT_ROOM_REGEX.matches(place.id)
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                         if (idx > 0) UninaDivider()
                         Row(
                             modifier = Modifier
@@ -434,8 +449,28 @@ private fun FullscreenMapDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        val dialogView = LocalView.current
+        val isDark = LocalIsDarkTheme.current
+        DisposableEffect(dialogView, isDark) {
+            val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            val activityWindow = (dialogView.context as? Activity)?.window
+            dialogWindow?.let { w ->
+                WindowCompat.getInsetsController(w, dialogView).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
+            }
+            activityWindow?.let { w ->
+                WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = false
+            }
+            onDispose {
+                activityWindow?.let { w ->
+                    WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = !isDark
+                }
+            }
+        }
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = DarkCanvasBg,

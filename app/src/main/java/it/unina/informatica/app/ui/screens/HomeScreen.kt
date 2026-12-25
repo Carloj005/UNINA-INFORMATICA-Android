@@ -347,7 +347,7 @@ fun HomeScreen(
                         roomCode = lesson.roomId,
                         isFinished = isFinished,
                         showTopRail = idx > 0 && !(prevIsHero && prevGap < 45),
-                        showBottomRail = idx < todayLessons.lastIndex && !(nextIsHero && gapToNext < 45),
+                        showBottomRail = idx < todayLessons.lastIndex && !nextIsHero && !isFinished,
                         onClick = { onOpenCourse(lesson.course) },
                     )
                 }

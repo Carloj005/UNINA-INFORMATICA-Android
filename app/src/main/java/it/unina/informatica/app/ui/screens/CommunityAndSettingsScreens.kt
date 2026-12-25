@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -262,12 +263,17 @@ fun CommunityScreen(
         )
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 44.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 44.dp),
         ) {
             // 6 preset pillole orizzontali
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(IssuePreset.entries) { preset ->
                         UninaFilterChip(
                             label = preset.label,
@@ -297,6 +303,7 @@ fun CommunityScreen(
                     fontSize = 14.5.sp,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
 
@@ -310,9 +317,13 @@ fun CommunityScreen(
                             value = course,
                             onValueChange = { course = it },
                             placeholder = "Es. Reti, Programmazione 1",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                         if (matchingCourses.isNotEmpty() && matchingCourses.none { it.name.equals(course.trim(), true) }) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 items(matchingCourses, key = { it.name }) { c ->
                                     UninaFilterChip(
                                         label = CoursePalette.shortName(c.name),
@@ -327,9 +338,14 @@ fun CommunityScreen(
                             value = prof,
                             onValueChange = { prof = it },
                             placeholder = "Nome del docente",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     }
 
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                     if (selectedPreset.showCategoryField) {
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -394,11 +410,13 @@ fun CommunityScreen(
                             showTopDivider = false,
                         )
                     }
+                    }
                 }
             }
 
             // Sezione Allegati fino a 90 MB
             item {
+                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Spacer(Modifier.height(22.dp))
                 UninaSectionHeader(
                     title = if (attachments.isEmpty()) "Allegati" else "Allegati (${attachments.size}/${IssueGatewayClient.MAX_ATTACHMENTS})",
@@ -610,6 +628,7 @@ fun CommunityScreen(
                         },
                     )
                 }
+                }
             }
 
             // Bacheca "Materiali cercati" (righe borderless con divisore)
@@ -618,6 +637,7 @@ fun CommunityScreen(
                     Spacer(Modifier.height(28.dp))
                     UninaSectionHeader(
                         title = "Materiali cercati",
+                        modifier = Modifier.padding(horizontal = 20.dp),
                         trailing = {
                             Text(
                                 text = pluralIt(community.issues.size, "aperta", "aperte"),
@@ -636,11 +656,12 @@ fun CommunityScreen(
                             icon = Icons.Rounded.Campaign,
                             title = "Nessuna richiesta aperta",
                             subtitle = "La bacheca si aggiorna automaticamente da GitHub Pages.",
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     }
                 } else {
                     itemsIndexed(community.issues, key = { _, it -> it.number }) { idx, issue ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                             if (idx > 0) UninaDivider()
                             Row(
                                 modifier = Modifier
@@ -861,7 +882,9 @@ fun SettingsScreen(
         UninaSubBar(title = "Impostazioni", onBack = onBack)
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 44.dp),
         ) {
             // PROFILO

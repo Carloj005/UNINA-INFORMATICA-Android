@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
@@ -358,7 +359,10 @@ fun MainAppHost(vm: AppStateViewModel) {
 
         val currentOverlay = overlayStack.lastOrNull()
         if (currentOverlay != null) {
-            val isFullBleedOverlay = currentOverlay is OverlayRoute.CourseDetail || currentOverlay is OverlayRoute.FileViewer
+            val needsStatusBarPadding = currentOverlay !is OverlayRoute.CourseDetail && currentOverlay !is OverlayRoute.FileViewer
+            val needsNavBarPadding = currentOverlay !is OverlayRoute.CourseDetail &&
+                currentOverlay !is OverlayRoute.FileViewer &&
+                currentOverlay !is OverlayRoute.Flashcards
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
@@ -366,7 +370,8 @@ fun MainAppHost(vm: AppStateViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (isFullBleedOverlay) Modifier else Modifier.statusBarsPadding()),
+                        .then(if (needsStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+                        .then(if (needsNavBarPadding) Modifier.navigationBarsPadding() else Modifier),
                 ) {
                 when (currentOverlay) {
                     is OverlayRoute.CourseDetail -> {

@@ -670,6 +670,7 @@ private fun CodeAndMarkdownViewer(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp),
     ) {
         Text(
@@ -727,11 +728,21 @@ private fun highlightSourceCode(code: String, ext: String, dark: Boolean): Annot
     }
 }
 
+private val BINARY_ZIP_EXTS = setOf(
+    ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico",
+    ".zip", ".jar", ".war", ".gz", ".tar", ".7z", ".rar",
+    ".class", ".dex", ".apk", ".so", ".dll", ".exe", ".o", ".a", ".obj", ".bin",
+    ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".odt", ".ods", ".odp",
+    ".mp3", ".mp4", ".mov", ".avi", ".mkv", ".wav", ".ogg",
+    ".ttf", ".otf", ".woff", ".woff2",
+)
+
 @Composable
 private fun InAppZipExplorer(zipFile: File) {
     var entries by remember(zipFile.absolutePath) { mutableStateOf<List<ZipEntryPreview>>(emptyList()) }
     var selectedEntry by remember(zipFile.absolutePath) { mutableStateOf<ZipEntryPreview?>(null) }
     var entryText by remember { mutableStateOf("") }
+    var entryIsBinary by remember { mutableStateOf(false) }
     val isDark = LocalIsDarkTheme.current
 
     LaunchedEffect(zipFile.absolutePath) {
@@ -740,15 +751,25 @@ private fun InAppZipExplorer(zipFile: File) {
 
     LaunchedEffect(selectedEntry) {
         val target = selectedEntry ?: return@LaunchedEffect
-        entryText = withContext(Dispatchers.IO) { ContentHelpers.readZipEntryText(zipFile, target.path) }
+        val ext = target.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".${it.lowercase()}" else "" }
+        if (ext in BINARY_ZIP_EXTS) {
+            entryIsBinary = true
+            entryText = ""
+        } else {
+            val loaded = withContext(Dispatchers.IO) { ContentHelpers.readZipEntryText(zipFile, target.path) }
+            val hasBinaryNulls = loaded.take(4096).any { it == '\u0000' }
+            entryIsBinary = hasBinaryNulls
+            entryText = if (hasBinaryNulls) "" else loaded
+        }
     }
 
     if (selectedEntry != null) {
         val cur = selectedEntry!!
-        val ext = cur.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".$it" else ".txt" }
+        val ext = cur.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".${it.lowercase()}" else ".txt" }
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
         ) {
             Row(
@@ -772,26 +793,38 @@ private fun InAppZipExplorer(zipFile: File) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = 32.dp),
-            ) {
-                Text(
-                    text = highlightSourceCode(entryText, ext, isDark),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    lineHeight = 21.sp,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+            if (entryIsBinary) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    UninaEmptyState(
+                        icon = fileIconFor(ext),
+                        title = "Anteprima testuale non disponibile",
+                        subtitle = "Anteprima testuale non disponibile per questo formato binario (${ext.uppercase().trimStart('.')}).",
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 32.dp),
+                ) {
+                    Text(
+                        text = highlightSourceCode(entryText, ext, isDark),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        lineHeight = 21.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
             }
         }
     } else {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 36.dp),
         ) {
             item {
@@ -859,7 +892,15 @@ private fun ZoomableLocalImage(localFile: File) {
     val state = rememberTransformableState { zoomChange, panChange, _ ->
         val next = (scale * zoomChange).coerceIn(1f, 4f)
         scale = next
-        offset = if (next > 1.05f) offset + panChange else Offset.Zero
+        offset = if (next > 1.05f) {
+            val maxPan = (next - 1f) * 520f
+            Offset(
+                (offset.x + panChange.x).coerceIn(-maxPan, maxPan),
+                (offset.y + panChange.y).coerceIn(-maxPan, maxPan),
+            )
+        } else {
+            Offset.Zero
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(DarkCanvasBg)) {

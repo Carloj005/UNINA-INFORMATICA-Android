@@ -1,9 +1,11 @@
 package it.unina.informatica.app.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -102,6 +104,23 @@ fun HubScreen(
     val backups = remember(examRecords) {
         examRecords.map { ExamRecordBackup(it.courseName, it.cfu, it.grade, it.dateIso, it.isElective) }
     }
+    val orderedExamRecords = remember(examRecords, courses) {
+        val yearOrderByNorm = courses.associate { c ->
+            CareerCalculator.normalizeName(c.name) to when (c.yearGroup) {
+                "Primo Anno" -> 1
+                "Secondo Anno" -> 2
+                "Terzo Anno" -> 3
+                "Esami a Scelta" -> 4
+                else -> 5
+            }
+        }
+        examRecords.sortedWith(
+            compareBy<ExamRecordEntity> { ex ->
+                yearOrderByNorm[CareerCalculator.normalizeName(ex.courseName)]
+                    ?: if (ex.isElective) 4 else 5
+            }.thenBy { it.courseName }
+        )
+    }
     val neededFor110 = remember(backups, minAvg110, totalGradedCfu) {
         CareerCalculator.requiredAverageForRemaining(backups, minAvg110, totalGradedCfu)
     }
@@ -185,8 +204,8 @@ fun HubScreen(
                         .clip(RoundedCornerShape(9.dp))
                         .background(Color.White.copy(alpha = 0.14f)),
                 ) {
-                    if (examRecords.isNotEmpty()) {
-                        val passedTotal = examRecords.sumOf { it.cfu.coerceAtLeast(1) }.coerceAtLeast(1)
+                    if (orderedExamRecords.isNotEmpty()) {
+                        val passedTotal = orderedExamRecords.sumOf { it.cfu.coerceAtLeast(1) }.coerceAtLeast(1)
                         val filledFraction = (passedTotal.toFloat() / 180f).coerceIn(0f, 1f)
                         Row(
                             modifier = Modifier
@@ -194,7 +213,7 @@ fun HubScreen(
                                 .fillMaxHeight(),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            examRecords.forEach { ex ->
+                            orderedExamRecords.forEach { ex ->
                                 val tone = CoursePalette.toneFor(ex.courseName)
                                 Box(
                                     modifier = Modifier
@@ -222,53 +241,39 @@ fun HubScreen(
                 }
 
                 Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (careerSummary.totalPassedCfu > 0) {
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Media", fontSize = 14.5.sp, color = Color(0xFFC9DAF5))
-                            Text(
-                                text = String.format(Locale.ITALIAN, "%.2f", careerSummary.weightedAverage30),
-                                fontFamily = ArchivoFonts.body,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = Color.White,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                            )
-                        }
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackStats = maxWidth < 310.dp
+                    val secondLabel = if (examRecords.size < CareerCalculator.MIN_EXAMS_FOR_PROJECTION) {
+                        "Per il 110 serve"
+                    } else {
+                        "Proiezione"
                     }
-                    if (examRecords.size < CareerCalculator.MIN_EXAMS_FOR_PROJECTION) {
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Per il 110 serve", fontSize = 14.5.sp, color = Color(0xFFC9DAF5))
-                            val targetTxt = when {
-                                neededFor110 == null -> "—"
-                                neededFor110 > 30.0 -> "oltre 30"
-                                else -> String.format(Locale.ITALIAN, "%.1f", neededFor110)
-                            }
-                            Text(
-                                text = targetTxt,
-                                fontFamily = ArchivoFonts.body,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = Color.White,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                            )
+                    val secondValue = if (examRecords.size < CareerCalculator.MIN_EXAMS_FOR_PROJECTION) {
+                        when {
+                            neededFor110 == null -> "—"
+                            neededFor110 > 30.0 -> "oltre 30"
+                            else -> String.format(Locale.ITALIAN, "%.1f", neededFor110)
                         }
                     } else {
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Proiezione", fontSize = 14.5.sp, color = Color(0xFFC9DAF5))
-                            Text(
-                                text = "${careerSummary.projectedFinalScore}/110",
-                                fontFamily = ArchivoFonts.body,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = Color.White,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
+                        "${careerSummary.projectedFinalScore}/110"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (stackStats) 20.dp else 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (careerSummary.totalPassedCfu > 0) {
+                            CareerHeroStat(
+                                label = "Media",
+                                value = String.format(Locale.ITALIAN, "%.2f", careerSummary.weightedAverage30),
+                                stacked = stackStats,
                             )
                         }
+                        CareerHeroStat(
+                            label = secondLabel,
+                            value = secondValue,
+                            stacked = stackStats,
+                        )
                     }
                 }
 
@@ -321,8 +326,15 @@ fun HubScreen(
                         title = "Flashcard",
                         subtitle = "Ripasso per l'orale",
                         onClick = {
-                            if (oralFiles.isNotEmpty()) onOpenFlashcards(oralFiles.first())
-                            else onOpenCareer(0)
+                            if (oralFiles.isNotEmpty()) {
+                                onOpenFlashcards(oralFiles.first())
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Nessun mazzo orale disponibile: aggiorna da Oggi",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -394,6 +406,41 @@ fun HubScreen(
 }
 
 @Composable
+private fun CareerHeroStat(
+    label: String,
+    value: String,
+    stacked: Boolean,
+) {
+    if (stacked) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, fontFamily = ArchivoFonts.body, fontSize = 14.sp, color = Color(0xFFC9DAF5), maxLines = 1)
+            Text(
+                text = value,
+                fontFamily = ArchivoFonts.body,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = Color.White,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+            )
+        }
+    } else {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, fontFamily = ArchivoFonts.body, fontSize = 14.5.sp, color = Color(0xFFC9DAF5), maxLines = 1)
+            Text(
+                text = value,
+                fontFamily = ArchivoFonts.body,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = Color.White,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun HubTile(
     icon: ImageVector,
     title: String,
@@ -401,42 +448,85 @@ private fun HubTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .heightIn(min = 84.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(LocalDesignColors.current.tile)
-            .clickable(onClick = onClick)
-            .padding(start = 15.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .clickable(onClick = onClick),
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = title,
-                fontFamily = ArchivoFonts.body,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                fontFamily = ArchivoFonts.body,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        val compactStack = maxWidth < 162.dp
+        if (compactStack) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = title,
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 15.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = title,
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
