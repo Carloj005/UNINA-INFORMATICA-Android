@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,7 +77,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,11 +98,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import it.unina.informatica.app.BuildConfig
+import it.unina.informatica.app.R
 import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.GitCloneOs
+import it.unina.informatica.app.data.repository.ReleaseChangelog
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.CoursePalette
 import it.unina.informatica.app.ui.theme.CourseTone
@@ -1738,6 +1744,171 @@ fun SelectiveGitCloneSheet(
                         )
                     },
                     modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Popup modale centrato con il riepilogo sintetico delle novità di una versione.
+ * Usato sia al primo avvio dopo un aggiornamento sia in anteprima prima di installare un update.
+ */
+@Composable
+fun ChangelogPopupDialog(
+    changelog: ReleaseChangelog,
+    primaryActionText: String = "Ho capito",
+    secondaryActionText: String? = null,
+    onPrimaryAction: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val ext = LocalDesignColors.current
+    val cardBg = if (isDark) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .widthIn(max = 460.dp)
+                .heightIn(max = 640.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(cardBg)
+                .then(
+                    if (isDark) Modifier.border(1.dp, ext.line, RoundedCornerShape(28.dp))
+                    else Modifier
+                )
+                .padding(22.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(Color(0xFFE0F2FE)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_brand_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "Novità nella v${changelog.versionName}",
+                        fontFamily = ArchivoFonts.displayWide,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        lineHeight = 23.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (changelog.subtitle.isNotBlank()) {
+                        Text(
+                            text = changelog.subtitle,
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 13.5.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            UninaDivider()
+            Spacer(Modifier.height(14.dp))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                changelog.highlights.forEach { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 7.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (item.title.isNotBlank()) {
+                                Text(
+                                    text = item.title,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                            if (item.detail.isNotBlank()) {
+                                Text(
+                                    text = item.detail,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    color = if (item.title.isNotBlank()) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onBackground
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            UninaDivider()
+            Spacer(Modifier.height(16.dp))
+            if (secondaryActionText != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    UninaPillButton(
+                        text = secondaryActionText,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(0.85f),
+                    )
+                    UninaPillButton(
+                        text = primaryActionText,
+                        primary = true,
+                        onClick = onPrimaryAction,
+                        modifier = Modifier.weight(1.15f),
+                    )
+                }
+            } else {
+                UninaPillButton(
+                    text = primaryActionText,
+                    primary = true,
+                    onClick = onPrimaryAction,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

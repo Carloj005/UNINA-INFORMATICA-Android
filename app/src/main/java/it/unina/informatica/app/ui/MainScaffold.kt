@@ -45,10 +45,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.remote.IssuePreset
+import it.unina.informatica.app.data.repository.AppChangelog
 import it.unina.informatica.app.data.repository.CareerCalculator
+import it.unina.informatica.app.data.repository.ReleaseChangelog
+import it.unina.informatica.app.ui.components.ChangelogPopupDialog
 import it.unina.informatica.app.ui.screens.AgendaScreen
 import it.unina.informatica.app.ui.screens.ArchiveFilterRequest
 import it.unina.informatica.app.ui.screens.ArchiveScreen
@@ -116,6 +120,8 @@ fun MainAppHost(vm: AppStateViewModel) {
     var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
     var agendaInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingArchiveFilter by remember { mutableStateOf<ArchiveFilterRequest?>(null) }
+    var manualChangelog by remember { mutableStateOf<ReleaseChangelog?>(null) }
+    var manualChangelogIsUpdate by remember { mutableStateOf(false) }
     val overlayStack by vm.overlayStack.collectAsState()
 
     fun pushOverlay(route: OverlayRoute) = vm.pushOverlay(route)
@@ -321,6 +327,10 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onOpenRoomOnMap = { roomId -> pushOverlay(OverlayRoute.Maps(roomId)) },
                         onOpenStatus = { pushOverlay(OverlayRoute.Status) },
                         onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
+                        onPreviewUpdateChangelog = {
+                            manualChangelog = AppChangelog.forAvailableUpdate(appRelease)
+                            manualChangelogIsUpdate = true
+                        },
                         onOpenBetaFeedback = openBetaFeedback,
                     )
 
@@ -591,6 +601,18 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onExportLocalBackup = { uri -> vm.exportLocalBackupToUri(context, uri) },
                             onImportLocalBackup = { uri -> vm.importLocalBackupFromUri(context, uri) },
                             onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
+                            onOpenInstalledChangelog = {
+                                manualChangelog = AppChangelog.forInstalledVersion(
+                                    versionCode = BuildConfig.VERSION_CODE,
+                                    versionName = BuildConfig.VERSION_NAME,
+                                    remoteRelease = appRelease,
+                                )
+                                manualChangelogIsUpdate = false
+                            },
+                            onPreviewUpdateChangelog = {
+                                manualChangelog = AppChangelog.forAvailableUpdate(appRelease)
+                                manualChangelogIsUpdate = true
+                            },
                             onOpenBetaFeedback = openBetaFeedback,
                             onBack = ::popOverlay,
                         )
@@ -598,6 +620,45 @@ fun MainAppHost(vm: AppStateViewModel) {
                 }
                 }
             }
+        }
+
+        val showAutoChangelog = profileLoaded &&
+            profile.onboardingDone &&
+            profile.lastSeenVersionCode < BuildConfig.VERSION_CODE
+
+        val activeManual = manualChangelog
+        if (activeManual != null) {
+            ChangelogPopupDialog(
+                changelog = activeManual,
+                primaryActionText = if (manualChangelogIsUpdate) "Aggiorna ora" else "Ho capito",
+                secondaryActionText = if (manualChangelogIsUpdate) "Chiudi" else null,
+                onPrimaryAction = {
+                    val triggerUpdate = manualChangelogIsUpdate
+                    manualChangelog = null
+                    manualChangelogIsUpdate = false
+                    if (triggerUpdate) {
+                        vm.downloadAndInstallUpdate(context)
+                    }
+                },
+                onDismiss = {
+                    manualChangelog = null
+                    manualChangelogIsUpdate = false
+                },
+            )
+        } else if (showAutoChangelog) {
+            val installedChangelog = remember(appRelease.versionCode, appRelease.notes) {
+                AppChangelog.forInstalledVersion(
+                    versionCode = BuildConfig.VERSION_CODE,
+                    versionName = BuildConfig.VERSION_NAME,
+                    remoteRelease = appRelease,
+                )
+            }
+            ChangelogPopupDialog(
+                changelog = installedChangelog,
+                primaryActionText = "Ho capito",
+                onPrimaryAction = { vm.markChangelogSeen(BuildConfig.VERSION_CODE) },
+                onDismiss = { vm.markChangelogSeen(BuildConfig.VERSION_CODE) },
+            )
         }
     }
 }

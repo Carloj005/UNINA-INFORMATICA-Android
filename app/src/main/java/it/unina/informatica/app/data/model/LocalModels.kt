@@ -30,6 +30,7 @@ data class UserProfile(
     val githubUsername: String = "",
     val backupGistId: String = "",
     val betaBannerDismissed: Boolean = false,
+    val lastSeenVersionCode: Int = 0,
 )
 
 @Serializable

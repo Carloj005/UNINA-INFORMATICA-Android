@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Logo ufficiale UNINA Informatica monocromatico bianco per notifiche Android -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,8 L52,17 L32,26 L12,17 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M48,19 V29" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45.5,30.8 A2.5,2.5 0 1,0 50.5,30.8 A2.5,2.5 0 1,0 45.5,30.8 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M22,34 L12,43 L22,52" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M42,34 L52,43 L42,52" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M36,32 L28,54" />
+</vector>

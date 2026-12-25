@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
@@ -1139,6 +1140,8 @@ fun SettingsScreen(
     onExportLocalBackup: (Uri) -> Unit,
     onImportLocalBackup: (Uri) -> Unit,
     onInstallUpdate: () -> Unit,
+    onOpenInstalledChangelog: () -> Unit,
+    onPreviewUpdateChangelog: () -> Unit,
     onOpenBetaFeedback: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1427,6 +1430,31 @@ fun SettingsScreen(
                     value = appRelease.versionName.ifBlank { BuildConfig.VERSION_NAME }.replace("-", " "),
                     showTopDivider = true,
                 )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    UninaDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenInstalledChangelog)
+                            .padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Novità di questa versione",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.5.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
 
                 if (apkDownload.downloading) {
                     Spacer(Modifier.height(14.dp))
@@ -1453,7 +1481,12 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 } else if (hasUpdate) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
+                    UninaTextLink(
+                        text = "Cosa c'è di nuovo",
+                        onClick = onPreviewUpdateChangelog,
+                    )
+                    Spacer(Modifier.height(6.dp))
                     UninaPillButton(
                         text = "Aggiorna a v${appRelease.versionName}",
                         icon = Icons.Rounded.SystemUpdate,

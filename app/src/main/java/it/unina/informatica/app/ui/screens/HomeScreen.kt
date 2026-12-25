@@ -100,6 +100,7 @@ fun HomeScreen(
     onOpenRoomOnMap: (String) -> Unit,
     onOpenStatus: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onPreviewUpdateChangelog: () -> Unit,
     onOpenBetaFeedback: () -> Unit,
 ) {
     val todayDate = remember { LocalDate.now() }
@@ -293,6 +294,10 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
+                        UninaTextLink(
+                            text = "Cosa c'è di nuovo",
+                            onClick = onPreviewUpdateChangelog,
+                        )
                         UninaPillButton(
                             text = "Aggiorna ora",
                             primary = true,

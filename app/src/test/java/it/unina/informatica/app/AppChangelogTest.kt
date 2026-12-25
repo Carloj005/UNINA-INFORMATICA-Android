@@ -1,0 +1,111 @@
+package it.unina.informatica.app
+
+import it.unina.informatica.app.data.model.AppReleasePayload
+import it.unina.informatica.app.data.repository.AppChangelog
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppChangelogTest {
+
+    @Test
+    fun parsesReleaseNotesCleaningMarkdownAndFilteringBoilerplate() {
+        val raw = """
+            ⚠️ **Versione Beta Pubblica** dell'app Android nativa **UNINA Informatica** (per studenti tester).
+
+            Aiutaci a migliorarla segnalando bug o idee direttamente dall'app (**Hub → Community**).
+
+            ### Novità principali di `v1.3.0-beta`
+            - **Nuovo widget orario**: guarda le [lezioni del giorno](https://example.com) direttamente dalla home con `tocco rapido`.
+            - **Agenda migliorata** — filtro per *sessione* e promemoria personalizzati.
+            - Migliorata la velocità di apertura dei PDF offline.
+
+            ### Dettagli tecnici
+            - versionCode: `10300`
+            - sha256: `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+            - Compatibile con Android 8.0+ (API 26+)
+        """.trimIndent()
+
+        val items = AppChangelog.parseReleaseNotesForUsers(raw)
+        assertEquals(3, items.size)
+
+        assertEquals("Nuovo widget orario", items[0].title)
+        assertEquals(
+            "Guarda le lezioni del giorno direttamente dalla home con tocco rapido.",
+            items[0].detail,
+        )
+        assertFalse(items[0].detail.contains("`"))
+        assertFalse(items[0].detail.contains("https://"))
+
+        assertEquals("Agenda migliorata", items[1].title)
+        assertEquals("Filtro per sessione e promemoria personalizzati.", items[1].detail)
+        assertFalse(items[1].detail.contains("*"))
+
+        assertEquals("", items[2].title)
+        assertEquals("Migliorata la velocità di apertura dei PDF offline.", items[2].detail)
+        assertTrue(items.none { it.detail.contains("10300") || it.detail.contains("sha256") })
+    }
+
+    @Test
+    fun resolvesCuratedEntryAndFutureRemoteReleaseForInstalledVersion() {
+        val curated = AppChangelog.forInstalledVersion(
+            versionCode = 10201,
+            versionName = "1.2.1-beta-debug",
+        )
+        assertEquals("1.2.1-beta", curated.versionName)
+        assertEquals(5, curated.highlights.size)
+        assertTrue(curated.highlights.first().title.contains("Nuova icona", ignoreCase = true))
+
+        val futureRemote = AppReleasePayload(
+            versionCode = 10300,
+            versionName = "1.3.0-beta",
+            notes = """
+                - **Ricerca vocale**: trova appunti più velocemente.
+                - **Notifiche smart**: avvisi personalizzati per esami.
+                ### Dettagli tecnici
+                - versionCode: `10300`
+            """.trimIndent(),
+        )
+        val fromRemote = AppChangelog.forInstalledVersion(
+            versionCode = 10300,
+            versionName = "1.3.0-beta",
+            remoteRelease = futureRemote,
+        )
+        assertEquals("1.3.0-beta", fromRemote.versionName)
+        assertEquals(2, fromRemote.highlights.size)
+        assertEquals("Ricerca vocale", fromRemote.highlights[0].title)
+
+        val fallback = AppChangelog.forInstalledVersion(
+            versionCode = 10900,
+            versionName = "1.9.0-beta",
+        )
+        assertEquals("1.9.0-beta", fallback.versionName)
+        assertEquals(1, fallback.highlights.size)
+    }
+
+    @Test
+    fun buildsAvailableUpdateChangelogWithRichAndEmptyNotes() {
+        val rich = AppReleasePayload(
+            tagName = "v1.4.0-beta",
+            versionName = "1.4.0-beta",
+            versionCode = 10400,
+            notes = "- **Backup automatico**: salva il libretto senza pensieri.",
+        )
+        val parsed = AppChangelog.forAvailableUpdate(rich)
+        assertEquals("1.4.0-beta", parsed.versionName)
+        assertEquals(1, parsed.highlights.size)
+        assertEquals("Backup automatico", parsed.highlights[0].title)
+
+        val emptyNotes = AppReleasePayload(
+            tagName = "v1.4.1-beta",
+            versionName = "1.4.1-beta",
+            versionCode = 10401,
+            notes = "- versionCode: `10401`\n- sha256: `0000000000000000000000000000000000000000000000000000000000000000`",
+        )
+        val fallback = AppChangelog.forAvailableUpdate(emptyNotes)
+        assertEquals("1.4.1-beta", fallback.versionName)
+        assertEquals(1, fallback.highlights.size)
+        assertTrue(fallback.highlights[0].detail.isNotBlank())
+    }
+}

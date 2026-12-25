@@ -80,7 +80,7 @@ jobs:
           VCODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+')
           if [[ "$GITHUB_REF_NAME" == *beta* ]]; then
             TITLE="UNINA Informatica ${GITHUB_REF_NAME} (Beta Pubblica)"
-            NOTES=$(printf "⚠️ **Versione Beta Pubblica** dell'app Android nativa **UNINA Informatica** (per studenti tester).\n\nAiutaci a migliorarla segnalando bug o idee direttamente dall'app (**Hub → Programma Beta**) oppure aprendo una Issue qui.\n\n- versionCode: \`%s\`\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$VCODE" "$SHA256")
+            NOTES=$(printf "⚠️ **Versione Beta Pubblica** dell'app Android nativa **UNINA Informatica** (per studenti tester).\n\nAiutaci a migliorarla segnalando bug o idee direttamente dall'app (**Hub → Community**) oppure aprendo una Issue qui.\n\n- versionCode: \`%s\`\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$VCODE" "$SHA256")
           else
             TITLE="UNINA Informatica ${GITHUB_REF_NAME}"
             NOTES=$(printf "Release %s dell'app Android nativa UNINA Informatica.\n\n- versionCode: \`%s\`\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$GITHUB_REF_NAME" "$VCODE" "$SHA256")

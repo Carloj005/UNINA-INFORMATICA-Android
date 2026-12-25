@@ -270,9 +270,27 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     fun completeOnboarding(year: Int, channel: String, pinned: Set<String>) {
         viewModelScope.launch {
             repo.prefs.updateProfile {
-                it.copy(onboardingDone = true, year = year, channel = channel, pinnedCourses = pinned)
+                it.copy(
+                    onboardingDone = true,
+                    year = year,
+                    channel = channel,
+                    pinnedCourses = pinned,
+                    lastSeenVersionCode = BuildConfig.VERSION_CODE,
+                )
             }
             refreshWidgets()
+        }
+    }
+
+    fun markChangelogSeen(versionCode: Int = BuildConfig.VERSION_CODE) {
+        viewModelScope.launch {
+            repo.prefs.updateProfile { p ->
+                if (versionCode > p.lastSeenVersionCode) {
+                    p.copy(lastSeenVersionCode = versionCode)
+                } else {
+                    p
+                }
+            }
         }
     }
 

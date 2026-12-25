@@ -1,0 +1,239 @@
+package it.unina.informatica.app.data.repository
+
+import it.unina.informatica.app.data.model.AppReleasePayload
+import java.util.Locale
+
+data class ChangelogHighlight(
+    val title: String,
+    val detail: String,
+)
+
+data class ReleaseChangelog(
+    val versionCode: Int,
+    val versionName: String,
+    val subtitle: String,
+    val highlights: List<ChangelogHighlight>,
+)
+
+object AppChangelog {
+
+    private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10201 to ReleaseChangelog(
+            versionCode = 10201,
+            versionName = "1.2.1-beta",
+            subtitle = "Nuova icona, riepilogo novità e tutto il portale web in tasca",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Nuova icona ufficiale",
+                    detail = "L'app usa ora la stessa icona del portale web UNINA Informatica.",
+                ),
+                ChangelogHighlight(
+                    title = "Novità a ogni aggiornamento",
+                    detail = "Dopo ogni update un riepilogo rapido ti mostra subito cosa cambia.",
+                ),
+                ChangelogHighlight(
+                    title = "Archivio e corsi completi",
+                    detail = "Trovi anche contributi studenti, guide ufficiali, filtri per anno, corso e docente e ricerca per sigla (ADE, APSD, BD...).",
+                ),
+                ChangelogHighlight(
+                    title = "Agenda esami migliorata",
+                    detail = "Vista cronologica mese per mese, filtro Nuovo/Vecchio Regolamento, note come Inglese CLA ed email rapida al docente.",
+                ),
+                ChangelogHighlight(
+                    title = "Hub, stato servizi e viewer",
+                    detail = "Gruppi Telegram, moduli anonimi, guide leggibili in-app, storico stato DIETI e sfoglia foto degli esami.",
+                ),
+            ),
+        ),
+        10200 to ReleaseChangelog(
+            versionCode = 10200,
+            versionName = "1.2.0-beta",
+            subtitle = "Tutto il portale web UNINA Informatica, direttamente nell'app",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Archivio più potente",
+                    detail = "Aggiunti contributi degli studenti e guide ufficiali, filtri per anno, corso e docente, ordinamento e ricerca per sigle.",
+                ),
+                ChangelogHighlight(
+                    title = "Materiali recenti in Oggi",
+                    detail = "Subito in evidenza gli ultimi appunti, slide ed esercitazioni caricati nella repository.",
+                ),
+                ChangelogHighlight(
+                    title = "Schede corso complete",
+                    detail = "Ricerca corsi per nome o sigla, obiettivi formativi, modalità d'esame completa, link GitHub e comandi di download per PC.",
+                ),
+                ChangelogHighlight(
+                    title = "Agenda esami più chiara",
+                    detail = "Vista cronologica per mese, filtro regolamento, note importanti (come Inglese CLA) ed email rapida al docente.",
+                ),
+                ChangelogHighlight(
+                    title = "Hub, stato servizi e viewer",
+                    detail = "Guide apribili in-app, gruppi Telegram, moduli anonimi, storico stato DIETI e galleria foto con avanti/indietro.",
+                ),
+            ),
+        ),
+        10101 to ReleaseChangelog(
+            versionCode = 10101,
+            versionName = "1.1.1-beta",
+            subtitle = "Grafica rifinita, temi più coerenti e bug risolti",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Timeline e propedeuticità più pulite",
+                    detail = "Linea continua tra le lezioni della giornata e grafico delle propedeuticità più leggibile.",
+                ),
+                ChangelogHighlight(
+                    title = "Layout curato su ogni schermo",
+                    detail = "Spaziature migliorate su schermi compatti, barra di navigazione e tema scuro con colori dinamici.",
+                ),
+                ChangelogHighlight(
+                    title = "Pomodoro e viewer più affidabili",
+                    detail = "Selezione corso più chiara nel timer e gestione migliore di immagini e archivi ZIP.",
+                ),
+            ),
+        ),
+    )
+
+    private val LINK_REGEX = Regex("""\[([^\]\n]+)\]\((https?://[^)\s]+)\)""")
+    private val BOLD_REGEX = Regex("""\*\*([^*\n]+)\*\*""")
+    private val ITALIC_REGEX = Regex("""\*([^*\n]+)\*""")
+    private val CODE_REGEX = Regex("""`([^`\n]+)`""")
+    private val BULLET_REGEX = Regex("""^[-*•]\s+(.+)$""")
+    private val TECH_SECTION_REGEX = Regex(
+        """^#{1,4}\s+.*(dettagli tecnici|checksum|technical|build info).*""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val IGNORED_PHRASES = listOf(
+        "versione beta pubblica",
+        "aiutaci a migliorarla",
+        "versioncode",
+        "sha256",
+        "compatibile con android",
+    )
+
+    /**
+     * Estrae fino a 7 punti sintetici e leggibili per gli studenti dalle note di una release GitHub,
+     * filtrando boilerplate beta, sezioni tecniche e sintassi Markdown grezza.
+     */
+    fun parseReleaseNotesForUsers(rawNotes: String): List<ChangelogHighlight> {
+        if (rawNotes.isBlank()) return emptyList()
+        val out = mutableListOf<ChangelogHighlight>()
+        val lines = rawNotes.replace("\r\n", "\n").lines()
+        for (rawLine in lines) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) continue
+            if (TECH_SECTION_REGEX.matches(trimmed)) break
+
+            val low = trimmed.lowercase(Locale.ITALIAN)
+            if (trimmed.startsWith("⚠️") || IGNORED_PHRASES.any { low.contains(it) }) continue
+
+            val bulletMatch = BULLET_REGEX.matchEntire(trimmed) ?: continue
+            val cleaned = cleanMarkdownText(bulletMatch.groupValues[1])
+            val cleanLow = cleaned.lowercase(Locale.ITALIAN)
+            if (cleaned.length < 4 || IGNORED_PHRASES.any { cleanLow.contains(it) }) continue
+
+            val highlight = splitTitleAndDetail(cleaned)
+            out += highlight
+            if (out.size >= 7) break
+        }
+        return out
+    }
+
+    fun forInstalledVersion(
+        versionCode: Int,
+        versionName: String,
+        remoteRelease: AppReleasePayload = AppReleasePayload(),
+    ): ReleaseChangelog {
+        CURATED[versionCode]?.let { return it }
+
+        val cleanVer = normalizeVersionLabel(versionName)
+        if (remoteRelease.versionCode == versionCode && remoteRelease.notes.isNotBlank()) {
+            val parsed = parseReleaseNotesForUsers(remoteRelease.notes)
+            if (parsed.isNotEmpty()) {
+                return ReleaseChangelog(
+                    versionCode = versionCode,
+                    versionName = cleanVer,
+                    subtitle = "Ecco cosa c'è di nuovo in questo aggiornamento",
+                    highlights = parsed,
+                )
+            }
+        }
+
+        return ReleaseChangelog(
+            versionCode = versionCode,
+            versionName = cleanVer,
+            subtitle = "App aggiornata all'ultima versione",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Miglioramenti e correzioni",
+                    detail = "Esperienza più fluida, dati sincronizzati e correzioni di stabilità.",
+                )
+            ),
+        )
+    }
+
+    fun forAvailableUpdate(remoteRelease: AppReleasePayload): ReleaseChangelog {
+        val cleanVer = normalizeVersionLabel(
+            remoteRelease.versionName.ifBlank { remoteRelease.tagName }
+        )
+        val parsed = parseReleaseNotesForUsers(remoteRelease.notes)
+        if (parsed.isNotEmpty()) {
+            return ReleaseChangelog(
+                versionCode = remoteRelease.versionCode,
+                versionName = cleanVer,
+                subtitle = "Ecco cosa troverai aggiornando l'app",
+                highlights = parsed,
+            )
+        }
+        CURATED[remoteRelease.versionCode]?.let { curated ->
+            return curated.copy(
+                versionName = cleanVer.ifBlank { curated.versionName },
+                subtitle = "Ecco cosa troverai aggiornando l'app",
+            )
+        }
+        return ReleaseChangelog(
+            versionCode = remoteRelease.versionCode,
+            versionName = cleanVer,
+            subtitle = "È disponibile una nuova versione dell'app",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Miglioramenti e novità",
+                    detail = "Aggiorna ora per ottenere le ultime funzioni e correzioni di stabilità.",
+                )
+            ),
+        )
+    }
+
+    internal fun cleanMarkdownText(raw: String): String {
+        var s = raw.trim()
+        s = LINK_REGEX.replace(s) { it.groupValues[1] }
+        s = CODE_REGEX.replace(s) { it.groupValues[1] }
+        s = BOLD_REGEX.replace(s) { it.groupValues[1] }
+        s = ITALIC_REGEX.replace(s) { it.groupValues[1] }
+        return s.replace(Regex("""\s{2,}"""), " ").trim()
+    }
+
+    private fun splitTitleAndDetail(cleaned: String): ChangelogHighlight {
+        val separators = listOf(" — ", " – ", ": ", " - ")
+        var bestIdx = -1
+        var bestSep = ""
+        for (sep in separators) {
+            val idx = cleaned.indexOf(sep)
+            if (idx in 2..56 && (bestIdx == -1 || idx < bestIdx)) {
+                bestIdx = idx
+                bestSep = sep
+            }
+        }
+        return if (bestIdx > 0) {
+            val title = cleaned.substring(0, bestIdx).trim()
+            val detail = cleaned.substring(bestIdx + bestSep.length).trim()
+                .replaceFirstChar { it.uppercase() }
+            ChangelogHighlight(title = title, detail = detail)
+        } else {
+            ChangelogHighlight(title = "", detail = cleaned)
+        }
+    }
+
+    private fun normalizeVersionLabel(raw: String): String =
+        raw.trim().removePrefix("v").removeSuffix("-debug").ifBlank { "1.0" }
+}

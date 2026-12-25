@@ -41,6 +41,7 @@ class PreferencesStore(private val context: Context) {
         val GITHUB_USERNAME = stringPreferencesKey("github_username")
         val BACKUP_GIST_ID = stringPreferencesKey("backup_gist_id")
         val BETA_BANNER_DISMISSED = booleanPreferencesKey("beta_banner_dismissed")
+        val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         val LAST_DIETI_STATUS = stringPreferencesKey("last_dieti_status")
         val NOTIFIED_EXAM_KEYS = stringSetPreferencesKey("notified_exam_keys")
     }
@@ -69,6 +70,7 @@ class PreferencesStore(private val context: Context) {
             githubUsername = prefs[Keys.GITHUB_USERNAME] ?: "",
             backupGistId = prefs[Keys.BACKUP_GIST_ID] ?: "",
             betaBannerDismissed = prefs[Keys.BETA_BANNER_DISMISSED] ?: false,
+            lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0,
         )
     }
 
@@ -97,6 +99,7 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.GITHUB_USERNAME] = profile.githubUsername
             prefs[Keys.BACKUP_GIST_ID] = profile.backupGistId
             prefs[Keys.BETA_BANNER_DISMISSED] = profile.betaBannerDismissed
+            prefs[Keys.LAST_SEEN_VERSION_CODE] = profile.lastSeenVersionCode
         }
     }
 
