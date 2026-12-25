@@ -1247,4 +1247,24 @@ class ContentHelpersTest {
         assertEquals(1, ContentHelpers.defaultScheduleDay(6)) // Sabato -> Lunedì
         assertEquals(1, ContentHelpers.defaultScheduleDay(7)) // Domenica -> Lunedì
     }
+
+    @Test
+    fun formatsCampusPlaceLocationWithoutDanglingCommas() {
+        assertEquals(
+            "Edificio 5, piano terra",
+            ContentHelpers.formatPlaceLocation("  Edificio 5 ", " Piano Terra "),
+        )
+        assertEquals(
+            "Centri Comuni",
+            ContentHelpers.formatPlaceLocation("Centri Comuni", "   "),
+        )
+        assertEquals(
+            "primo piano",
+            ContentHelpers.formatPlaceLocation("  ", "Primo Piano"),
+        )
+        assertEquals(
+            "",
+            ContentHelpers.formatPlaceLocation("", "   "),
+        )
+    }
 }

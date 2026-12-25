@@ -177,7 +177,8 @@ fun MainAppHost(vm: AppStateViewModel) {
     }
 
     // Gestione App Shortcuts e click notifiche
-    LaunchedEffect(pendingDest) {
+    LaunchedEffect(pendingDest, profileLoaded, profile.onboardingDone) {
+        if (!profileLoaded || !profile.onboardingDone) return@LaunchedEffect
         val dest = vm.consumeDestination() ?: return@LaunchedEffect
         when (dest) {
             "home" -> { vm.clearOverlays(); currentTabIdx = MainTab.HOME.ordinal }
@@ -255,7 +256,8 @@ fun MainAppHost(vm: AppStateViewModel) {
     }
 
     // Gestione Android Share Sheet -> apre Community/Issue precompilata con eventuale file già allegato
-    LaunchedEffect(pendingShare) {
+    LaunchedEffect(pendingShare, profileLoaded, profile.onboardingDone) {
+        if (!profileLoaded || !profile.onboardingDone) return@LaunchedEffect
         val shared = pendingShare ?: return@LaunchedEffect
         val draftTitle = shared.title.ifBlank { "" }
         val draftBody = shared.text.trim()

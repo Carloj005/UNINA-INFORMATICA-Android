@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +55,7 @@ import it.unina.informatica.app.ui.components.UninaPillButton
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.CoursePalette
 import it.unina.informatica.app.ui.theme.LocalDesignColors
+import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun OnboardingScreen(
@@ -59,7 +65,16 @@ fun OnboardingScreen(
     onFinish: (year: Int, channel: String, pinned: Set<String>) -> Unit,
 ) {
     val ext = LocalDesignColors.current
-    StatusBarLightIconsEffect(lightIcons = true)
+    val isDark = LocalIsDarkTheme.current
+    val scrollState = rememberScrollState()
+    var heroHeightPx by remember { mutableIntStateOf(0) }
+    val statusBarHeightPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val overHero by remember(statusBarHeightPx) {
+        derivedStateOf {
+            heroHeightPx == 0 || (heroHeightPx - scrollState.value) > (statusBarHeightPx / 2).coerceAtLeast(1)
+        }
+    }
+    StatusBarLightIconsEffect(lightIcons = if (overHero) true else isDark)
     var selectedYear by rememberSaveable { mutableIntStateOf(1) }
     var selectedChannel by rememberSaveable { mutableStateOf("FG1") }
     var pinned by rememberSaveable(
@@ -115,12 +130,13 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding())
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState),
         ) {
             // Hero full-bleed blu UNINA profondo con angoli inferiori 32dp
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onSizeChanged { heroHeightPx = it.height }
                     .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
                     .background(ext.deep)
                     .statusBarsPadding()

@@ -1,6 +1,5 @@
 package it.unina.informatica.app.ui.screens
 
-import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -76,6 +75,7 @@ import coil.request.ImageRequest
 import it.unina.informatica.app.data.model.CampusDto
 import it.unina.informatica.app.data.model.CampusPlaceDto
 import it.unina.informatica.app.data.model.CampusPlacesPayload
+import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.components.HeroTranslucentButton
 import it.unina.informatica.app.ui.components.PillSegmentedControl
 import it.unina.informatica.app.ui.components.SystemIntents
@@ -86,6 +86,7 @@ import it.unina.informatica.app.ui.components.UninaFileIconTile
 import it.unina.informatica.app.ui.components.UninaFilterChip
 import it.unina.informatica.app.ui.components.UninaSearchPill
 import it.unina.informatica.app.ui.components.UninaSubBar
+import it.unina.informatica.app.ui.components.findActivityWindow
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.DarkCanvasBg
 import it.unina.informatica.app.ui.theme.LocalDesignColors
@@ -134,7 +135,10 @@ fun CampusMapsScreen(
     }
 
     var selectedCampusIdx by rememberSaveable(initialCampusIndex) { mutableIntStateOf(initialCampusIndex) }
-    var focusedPlace by remember(initialMatch) { mutableStateOf<CampusPlaceDto?>(initialMatch) }
+    var focusedPlaceId by rememberSaveable(initialMatch?.id) { mutableStateOf(initialMatch?.id) }
+    val focusedPlace = remember(campusData.places, focusedPlaceId) {
+        focusedPlaceId?.let { id -> campusData.places.firstOrNull { it.id == id } }
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("Tutti") }
     var fullscreenCampus by remember { mutableStateOf<CampusDto?>(null) }
@@ -179,7 +183,7 @@ fun CampusMapsScreen(
                         selectedIndex = selectedCampusIdx.coerceIn(0, campuses.lastIndex),
                         onSelect = { idx ->
                             selectedCampusIdx = idx
-                            focusedPlace = null
+                            focusedPlaceId = null
                         },
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
@@ -428,7 +432,7 @@ fun CampusMapsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    focusedPlace = place
+                                    focusedPlaceId = place.id
                                     val cIdx = campuses.indexOfFirst {
                                         it.id.equals(place.campus, true) || it.name.contains(place.campus, true)
                                     }
@@ -472,14 +476,17 @@ fun CampusMapsScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(
-                                    text = "${place.building}, ${place.floor.lowercase()}",
-                                    fontFamily = ArchivoFonts.body,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                val locationLabel = ContentHelpers.formatPlaceLocation(place.building, place.floor)
+                                if (locationLabel.isNotEmpty()) {
+                                    Text(
+                                        text = locationLabel,
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = {
@@ -543,7 +550,7 @@ private fun FullscreenMapDialog(
         val isDark = LocalIsDarkTheme.current
         DisposableEffect(dialogView, isDark) {
             val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-            val activityWindow = (dialogView.context as? Activity)?.window
+            val activityWindow = dialogView.context.findActivityWindow()
             dialogWindow?.let { w ->
                 WindowCompat.getInsetsController(w, dialogView).apply {
                     isAppearanceLightStatusBars = false

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Timer
@@ -101,6 +102,7 @@ fun FlashcardsScreen(
     var cards by remember(sourceFile.urlPath) { mutableStateOf<List<OralFlashcard>>(emptyList()) }
     var loading by remember(sourceFile.urlPath) { mutableStateOf(true) }
     var errorMsg by remember(sourceFile.urlPath) { mutableStateOf<String?>(null) }
+    var retryNonce by remember(sourceFile.urlPath) { mutableIntStateOf(0) }
     var currentIndex by rememberSaveable(sourceFile.urlPath) { mutableIntStateOf(0) }
     var showAnswer by rememberSaveable(sourceFile.urlPath) { mutableStateOf(false) }
     var onlyToReview by rememberSaveable(sourceFile.urlPath) { mutableStateOf(false) }
@@ -108,7 +110,7 @@ fun FlashcardsScreen(
     var shuffleSeed by rememberSaveable(sourceFile.urlPath) { mutableIntStateOf(0) }
     var showResetDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(sourceFile.urlPath) {
+    LaunchedEffect(sourceFile.urlPath, retryNonce) {
         loading = true
         errorMsg = null
         runCatching {
@@ -193,7 +195,14 @@ fun FlashcardsScreen(
                         title = "Non riesco a caricare le domande",
                         subtitle = errorMsg.orEmpty(),
                         modifier = Modifier.padding(horizontal = 20.dp),
-                    )
+                    ) {
+                        UninaPillButton(
+                            text = "Riprova",
+                            icon = Icons.Rounded.Refresh,
+                            primary = true,
+                            onClick = { retryNonce++ },
+                        )
+                    }
                 }
 
                 cards.isEmpty() -> {

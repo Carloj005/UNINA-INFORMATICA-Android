@@ -1390,4 +1390,12 @@ object ContentHelpers {
             .take(64)
         return if (cleaned.isEmpty()) "unina-update.apk" else "unina-$cleaned.apk"
     }
+
+    /**
+     * Formatta edificio e piano di un'aula/luogo omettendo pulitamente eventuali campi vuoti.
+     */
+    fun formatPlaceLocation(building: String, floor: String): String =
+        listOf(building.trim(), floor.trim().lowercase(Locale.ITALIAN))
+            .filter { it.isNotEmpty() }
+            .joinToString(", ")
 }
