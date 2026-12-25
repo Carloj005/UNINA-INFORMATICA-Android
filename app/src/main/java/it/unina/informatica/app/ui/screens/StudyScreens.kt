@@ -1,5 +1,10 @@
 package it.unina.informatica.app.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -531,7 +538,20 @@ fun PomodoroScreen(
 ) {
     val isDark = LocalIsDarkTheme.current
     val ext = LocalDesignColors.current
+    val view = LocalView.current
     var showAllCourses by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(view, state.isRunning) {
+        val window = findActivityWindow(view.context)
+        if (state.isRunning) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     val weekCutoff = remember { System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000 }
     val weeklySessions = remember(sessions) { sessions.filter { it.completedAt >= weekCutoff } }
@@ -831,4 +851,10 @@ fun PomodoroScreen(
             }
         }
     }
+}
+
+private tailrec fun findActivityWindow(context: Context): Window? = when (context) {
+    is Activity -> context.window
+    is ContextWrapper -> findActivityWindow(context.baseContext)
+    else -> null
 }

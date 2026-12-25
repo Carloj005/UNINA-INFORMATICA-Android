@@ -2,15 +2,18 @@ package it.unina.informatica.app.data.repository
 
 import it.unina.informatica.app.data.model.AppReleasePayload
 import it.unina.informatica.app.data.model.CatalogFile
+import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.model.OralFlashcard
 import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ScheduleEntryDto
+import it.unina.informatica.app.data.model.UserBackupSnapshot
 import it.unina.informatica.app.data.model.ZipEntryPreview
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.Instant
@@ -1113,4 +1116,150 @@ object ContentHelpers {
 
     private fun decodeQueryComponent(raw: String): String =
         runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+
+    /**
+     * Verifica che un URL esterno sia sicuro da aprire in Custom Tab / browser:
+     * accetta solo schemi `http` o `https` con host non vuoto e senza caratteri di controllo.
+     */
+    fun isSafeWebUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.any { it == '\r' || it == '\n' || it == '\u0000' }) return false
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (scheme != "http" && scheme != "https") return false
+        val host = uri.host?.trim().orEmpty()
+        return host.isNotEmpty()
+    }
+
+    /**
+     * Valida la versione e sanitizza tutti i campi di uno snapshot di backup prima di toccare Room,
+     * prevenendo corruzioni o svuotamenti accidentali del database su file non validi o futuri.
+     */
+    fun validateAndSanitizeBackup(snapshot: UserBackupSnapshot): UserBackupSnapshot {
+        if (snapshot.formatVersion != 1) {
+            throw IllegalArgumentException(
+                "Formato backup non supportato (v${snapshot.formatVersion}). Aggiorna l'app."
+            )
+        }
+        val cleanYear = snapshot.profile.year.coerceIn(1, 3)
+        val rawChannel = snapshot.profile.channel.trim().uppercase(Locale.ROOT)
+        val cleanChannel = when {
+            rawChannel == "FG3" && cleanYear == 1 -> "FG3"
+            rawChannel == "FG2" -> "FG2"
+            else -> "FG1"
+        }
+        val cleanProfile = snapshot.profile.copy(
+            year = cleanYear,
+            channel = cleanChannel,
+            pinnedCourses = snapshot.profile.pinnedCourses
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet(),
+            savedExamIds = snapshot.profile.savedExamIds
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet(),
+            githubUsername = snapshot.profile.githubUsername.trim(),
+            backupGistId = snapshot.profile.backupGistId.trim(),
+        )
+
+        val cleanExams = snapshot.exams
+            .map { it.copy(courseName = it.courseName.trim(), dateIso = it.dateIso.trim()) }
+            .filter { it.courseName.isNotEmpty() && it.grade in 18..31 && it.cfu in 1..30 }
+            .distinctBy { normalizeForSearch(it.courseName) }
+
+        val cleanChecklist = snapshot.completedChecklistPaths
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        val cleanFavorites = snapshot.favoritePaths
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        val cleanReading = snapshot.readingProgress
+            .map {
+                it.copy(
+                    urlPath = it.urlPath.trim(),
+                    fileName = it.fileName.trim(),
+                    course = it.course.trim(),
+                    lastPage = it.lastPage.coerceAtLeast(0),
+                    totalPages = it.totalPages.coerceAtLeast(0),
+                    updatedAt = it.updatedAt.coerceAtLeast(0L),
+                )
+            }
+            .filter { it.urlPath.isNotEmpty() }
+            .distinctBy { it.urlPath }
+
+        val cleanSessions = snapshot.studySessions
+            .map {
+                it.copy(
+                    courseName = it.courseName.trim(),
+                    completedAt = it.completedAt.coerceAtLeast(0L),
+                )
+            }
+            .filter { it.courseName.isNotEmpty() && it.durationMinutes in 1..600 }
+
+        val cleanFlashcards = snapshot.flashcardProgress
+            .map {
+                it.copy(
+                    cardId = it.cardId.trim(),
+                    courseName = it.courseName.trim(),
+                    updatedAt = it.updatedAt.coerceAtLeast(0L),
+                )
+            }
+            .filter { it.cardId.isNotEmpty() && it.courseName.isNotEmpty() }
+            .distinctBy { it.cardId }
+
+        return snapshot.copy(
+            profile = cleanProfile,
+            exams = cleanExams,
+            completedChecklistPaths = cleanChecklist,
+            favoritePaths = cleanFavorites,
+            readingProgress = cleanReading,
+            studySessions = cleanSessions,
+            flashcardProgress = cleanFlashcards,
+        )
+    }
+
+    /**
+     * Genera un testo condivisibile pulito per un insegnamento con metadati, eventuali codici Teams
+     * e link diretto al portale web / deep link app (`?course=...#corsi`).
+     */
+    fun buildCourseShareText(course: CourseDto): String {
+        val name = course.name.trim()
+        val metaParts = buildList {
+            if (course.cfu.isNotBlank()) add("${course.cfu.trim()} CFU")
+            if (course.yearGroup.isNotBlank()) add(course.yearGroup.trim())
+            if (course.semester.isNotBlank()) {
+                val sem = course.semester.trim()
+                add(if (sem.contains("semestre", ignoreCase = true)) sem else "$sem semestre")
+            }
+        }
+        val teamsLines = course.profs.mapNotNull { prof ->
+            val code = prof.teamsCode.trim()
+            if (code.isBlank()) return@mapNotNull null
+            val cleanProf = cleanProfName(prof.display.ifBlank { prof.folder })
+            if (cleanProf.isNotBlank()) "- $cleanProf: $code" else "- $code"
+        }
+        val shareUrl = "https://carloj005.github.io/UNINA-INFORMATICA/?course=${URLEncoder.encode(name, "UTF-8")}#corsi"
+
+        return buildString {
+            append(name)
+            if (metaParts.isNotEmpty()) {
+                append(" (")
+                append(metaParts.joinToString(" · "))
+                append(")")
+            }
+            appendLine()
+            if (teamsLines.isNotEmpty()) {
+                appendLine("Codici Teams:")
+                teamsLines.forEach { appendLine(it) }
+            }
+            append("Materiali e scheda corso: ")
+            append(shareUrl)
+        }
+    }
 }

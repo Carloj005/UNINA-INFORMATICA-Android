@@ -2,11 +2,19 @@ package it.unina.informatica.app
 
 import it.unina.informatica.app.data.model.AppReleasePayload
 import it.unina.informatica.app.data.model.CatalogFile
+import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
+import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.model.FilesCompactDto
+import it.unina.informatica.app.data.model.FlashcardProgressBackup
+import it.unina.informatica.app.data.model.ProfDto
+import it.unina.informatica.app.data.model.ReadingProgressBackup
 import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ScheduleEntryDto
+import it.unina.informatica.app.data.model.StudySessionBackup
+import it.unina.informatica.app.data.model.UserBackupSnapshot
+import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
 import it.unina.informatica.app.data.repository.GitCloneOs
@@ -914,5 +922,143 @@ class ContentHelpersTest {
         assertNull(ContentHelpers.parsePortalDeepLink("https://carloj005.github.io/altro/"))
         assertNull(ContentHelpers.parsePortalDeepLink("javascript:alert(1)"))
         assertNull(ContentHelpers.parsePortalDeepLink(""))
+    }
+
+    @Test
+    fun validatesOnlySafeHttpAndHttpsUrlsWithNonEmptyHost() {
+        assertTrue(ContentHelpers.isSafeWebUrl("https://carloj005.github.io/UNINA-INFORMATICA/"))
+        assertTrue(ContentHelpers.isSafeWebUrl("http://informatica.dieti.unina.it/index.php"))
+        assertTrue(ContentHelpers.isSafeWebUrl("  https://www.docenti.unina.it/#!/search?query=Celentani  "))
+
+        assertFalse(ContentHelpers.isSafeWebUrl(""))
+        assertFalse(ContentHelpers.isSafeWebUrl("   "))
+        assertFalse(ContentHelpers.isSafeWebUrl("javascript:alert(1)"))
+        assertFalse(ContentHelpers.isSafeWebUrl("file:///etc/passwd"))
+        assertFalse(ContentHelpers.isSafeWebUrl("content://com.android.providers/file"))
+        assertFalse(ContentHelpers.isSafeWebUrl("intent://scan/#Intent;scheme=zxing;end"))
+        assertFalse(ContentHelpers.isSafeWebUrl("data:text/html,<script>alert(1)</script>"))
+        assertFalse(ContentHelpers.isSafeWebUrl("https:///solo-path"))
+        assertFalse(ContentHelpers.isSafeWebUrl("https://"))
+        assertFalse(ContentHelpers.isSafeWebUrl("https://example.com/\nInjected"))
+    }
+
+    @Test
+    fun validatesBackupVersionAndSanitizesDirtyBackupSnapshot() {
+        val futureErr = assertThrows(IllegalArgumentException::class.java) {
+            ContentHelpers.validateAndSanitizeBackup(UserBackupSnapshot(formatVersion = 2))
+        }
+        assertTrue(futureErr.message.orEmpty().contains("v2"))
+
+        val zeroErr = assertThrows(IllegalArgumentException::class.java) {
+            ContentHelpers.validateAndSanitizeBackup(UserBackupSnapshot(formatVersion = 0))
+        }
+        assertTrue(zeroErr.message.orEmpty().contains("v0"))
+
+        val dirty = UserBackupSnapshot(
+            formatVersion = 1,
+            profile = UserProfile(
+                year = 9, // clamp -> 3
+                channel = "fg3", // year > 1 -> fallback FG1
+                pinnedCourses = setOf("  Algebra ", "", "   "),
+                savedExamIds = setOf("cal-1", " "),
+            ),
+            exams = listOf(
+                ExamRecordBackup("  Algebra  ", 6, 30, " 2026-01-15 "),
+                ExamRecordBackup("algebra", 6, 28, "2026-01-16"), // duplicato normalizzato -> scartato
+                ExamRecordBackup("   ", 6, 27), // nome vuoto -> scartato
+                ExamRecordBackup("Fisica", 6, 17), // voto < 18 -> scartato
+                ExamRecordBackup("Analisi", 6, 32), // voto > 31 -> scartato
+                ExamRecordBackup("Geometria", 0, 28), // CFU < 1 -> scartato
+                ExamRecordBackup("Reti", 31, 28), // CFU > 30 -> scartato
+                ExamRecordBackup("Sistemi Operativi", 9, 31, "2026-06-20"), // 30L valido
+            ),
+            completedChecklistPaths = listOf(" a/b.pdf ", "", "a/b.pdf"),
+            favoritePaths = listOf(" ", "x/y.pdf", " x/y.pdf "),
+            readingProgress = listOf(
+                ReadingProgressBackup("", "vuoto.pdf", "Algebra", 1, 8, 100L),
+                ReadingProgressBackup(" a/cap2.pdf ", " cap2.pdf ", " Algebra ", -3, -1, -5L),
+            ),
+            studySessions = listOf(
+                StudySessionBackup(" ", 25, 100L),
+                StudySessionBackup("Algebra", 0, 100L),
+                StudySessionBackup("Algebra", 601, 100L),
+                StudySessionBackup(" Algebra ", 45, 500L),
+            ),
+            flashcardProgress = listOf(
+                FlashcardProgressBackup("", "Algebra", true, 100L),
+                FlashcardProgressBackup("card#1", " ", true, 100L),
+                FlashcardProgressBackup(" card#1 ", " Algebra ", true, 200L),
+                FlashcardProgressBackup("card#1", "Algebra", false, 300L),
+            ),
+        )
+
+        val clean = ContentHelpers.validateAndSanitizeBackup(dirty)
+        assertEquals(3, clean.profile.year)
+        assertEquals("FG1", clean.profile.channel)
+        assertEquals(setOf("Algebra"), clean.profile.pinnedCourses)
+        assertEquals(setOf("cal-1"), clean.profile.savedExamIds)
+
+        assertEquals(2, clean.exams.size)
+        assertEquals("Algebra", clean.exams[0].courseName)
+        assertEquals("2026-01-15", clean.exams[0].dateIso)
+        assertEquals("Sistemi Operativi", clean.exams[1].courseName)
+        assertEquals(31, clean.exams[1].grade)
+
+        assertEquals(listOf("a/b.pdf"), clean.completedChecklistPaths)
+        assertEquals(listOf("x/y.pdf"), clean.favoritePaths)
+
+        assertEquals(1, clean.readingProgress.size)
+        assertEquals("a/cap2.pdf", clean.readingProgress[0].urlPath)
+        assertEquals(0, clean.readingProgress[0].lastPage)
+        assertEquals(0, clean.readingProgress[0].totalPages)
+        assertEquals(0L, clean.readingProgress[0].updatedAt)
+
+        assertEquals(1, clean.studySessions.size)
+        assertEquals("Algebra", clean.studySessions[0].courseName)
+        assertEquals(45, clean.studySessions[0].durationMinutes)
+
+        assertEquals(1, clean.flashcardProgress.size)
+        assertEquals("card#1", clean.flashcardProgress[0].cardId)
+
+        // Verifica anche FG3 permesso al 1° anno
+        val firstYearFg3 = ContentHelpers.validateAndSanitizeBackup(
+            UserBackupSnapshot(profile = UserProfile(year = 1, channel = "fg3"))
+        )
+        assertEquals("FG3", firstYearFg3.profile.channel)
+    }
+
+    @Test
+    fun buildsCourseShareTextWithTeamsAndDeepLinkRoundTrip() {
+        val course = CourseDto(
+            name = "Reti e Programmazione Distribuita",
+            yearGroup = "Terzo Anno",
+            semester = "1°",
+            cfu = "9",
+            profs = listOf(
+                ProfDto(folder = "Prof-AlbertoFinzi", display = "Prof. Alberto Finzi", teamsCode = "abc1234"),
+                ProfDto(folder = "Prof-Altro", display = "Prof. Altro", teamsCode = ""),
+            ),
+        )
+        val text = ContentHelpers.buildCourseShareText(course)
+        assertTrue(text.contains("Reti e Programmazione Distribuita (9 CFU · Terzo Anno · 1° semestre)"))
+        assertTrue(text.contains("Codici Teams:"))
+        assertTrue(text.contains("Alberto Finzi: abc1234"))
+        assertFalse(text.contains("Prof. Altro"))
+
+        val url = Regex("""https://\S+""").find(text)?.value
+        assertNotNull(url)
+        assertEquals(
+            "https://carloj005.github.io/UNINA-INFORMATICA/?course=Reti+e+Programmazione+Distribuita#corsi",
+            url,
+        )
+        assertEquals(
+            PortalDeepLink.Courses(course = "Reti e Programmazione Distribuita"),
+            ContentHelpers.parsePortalDeepLink(url!!),
+        )
+
+        val noTeamsCourse = CourseDto(name = "Algebra", cfu = "6", yearGroup = "Primo Anno", semester = "2°")
+        val noTeamsText = ContentHelpers.buildCourseShareText(noTeamsCourse)
+        assertFalse(noTeamsText.contains("Codici Teams:"))
+        assertTrue(noTeamsText.contains("https://carloj005.github.io/UNINA-INFORMATICA/?course=Algebra#corsi"))
     }
 }

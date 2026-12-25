@@ -135,12 +135,13 @@ import java.util.Locale
 
 object SystemIntents {
     fun openCustomTab(context: Context, url: String) {
-        if (url.isBlank()) return
+        if (!ContentHelpers.isSafeWebUrl(url)) return
+        val safeUrl = url.trim()
         runCatching {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(safeUrl))
         }.onFailure {
             runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
             }
         }
     }

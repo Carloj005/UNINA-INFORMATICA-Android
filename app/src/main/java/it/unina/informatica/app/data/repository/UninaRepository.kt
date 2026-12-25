@@ -452,7 +452,8 @@ class UninaRepository(
     }
 
     suspend fun importBackupJson(rawJson: String) = withContext(Dispatchers.IO) {
-        val snap = json.decodeFromString<UserBackupSnapshot>(rawJson)
+        val rawSnap = json.decodeFromString<UserBackupSnapshot>(rawJson)
+        val snap = ContentHelpers.validateAndSanitizeBackup(rawSnap)
         val currentProfile = prefs.getProfile()
 
         db.withTransaction {

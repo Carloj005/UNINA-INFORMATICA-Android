@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Icon
@@ -524,7 +525,7 @@ fun CourseDetailScreen(
                         expandLabel = "Leggi tutto",
                     )
                 }
-                if (course.urlPath.isNotBlank() || course.relPath.isNotBlank()) {
+                if (course.name.isNotBlank() || course.urlPath.isNotBlank() || course.relPath.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -547,6 +548,19 @@ fun CourseDetailScreen(
                                 text = "Clone Git (PC)",
                                 icon = Icons.Rounded.Code,
                                 onClick = { showGitCloneSheet = true },
+                            )
+                        }
+                        if (course.name.isNotBlank()) {
+                            UninaActionPill(
+                                text = "Condividi",
+                                icon = Icons.Rounded.Share,
+                                onClick = {
+                                    SystemIntents.shareText(
+                                        context = context,
+                                        title = course.name,
+                                        text = ContentHelpers.buildCourseShareText(course),
+                                    )
+                                },
                             )
                         }
                     }

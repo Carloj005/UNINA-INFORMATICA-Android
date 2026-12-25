@@ -18,6 +18,33 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10207 to ReleaseChangelog(
+            versionCode = 10207,
+            versionName = "1.2.7-beta",
+            subtitle = "Link diretti dal portale web, vai a pagina nei PDF, condividi corsi e sicurezza rafforzata",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Link del portale aperti direttamente in app",
+                    detail = "I link di UNINA Informatica per archivio, corsi, calendario esami e mappe si aprono subito nella schermata giusta dell'app con i filtri già impostati.",
+                ),
+                ChangelogHighlight(
+                    title = "Vai a pagina nel viewer PDF",
+                    detail = "Tocca il contatore di pagina in basso per saltare subito alla pagina che ti serve senza scorrere l'intero documento.",
+                ),
+                ChangelogHighlight(
+                    title = "Condividi corsi e file con link precisi",
+                    detail = "Nuovo pulsante Condividi nelle schede corso con link diretto e codici Teams, e link di condivisione dei file sistemati per filtrare anche sul portale web.",
+                ),
+                ChangelogHighlight(
+                    title = "Schermo sempre acceso durante il Pomodoro",
+                    detail = "Mentre il timer di studio scorre lo schermo resta leggibile sulla scrivania, e torna normale appena metti in pausa o chiudi la schermata.",
+                ),
+                ChangelogHighlight(
+                    title = "Sicurezza token e backup più solidi",
+                    detail = "Controllo sugli indirizzi esterni, verifica dei file di backup prima del ripristino e token GitHub escluso dal backup automatico di Android.",
+                ),
+            ),
+        ),
         10206 to ReleaseChangelog(
             versionCode = 10206,
             versionName = "1.2.6-beta",
