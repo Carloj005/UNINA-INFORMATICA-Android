@@ -5,28 +5,33 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -35,29 +40,18 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,10 +60,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.AppReleasePayload
 import it.unina.informatica.app.data.model.CommunityPayload
@@ -85,18 +82,25 @@ import it.unina.informatica.app.data.remote.SelectedAttachment
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.ApkDownloadState
 import it.unina.informatica.app.ui.IssueSubmitState
-import it.unina.informatica.app.ui.components.BetaBadge
-import it.unina.informatica.app.ui.components.EmptyStateCard
-import it.unina.informatica.app.ui.components.InfoBadge
-import it.unina.informatica.app.ui.components.StatusPill
 import it.unina.informatica.app.ui.components.SystemIntents
-import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.UninaDivider
+import it.unina.informatica.app.ui.components.UninaEmptyState
+import it.unina.informatica.app.ui.components.UninaFilterChip
+import it.unina.informatica.app.ui.components.UninaPillButton
+import it.unina.informatica.app.ui.components.UninaSectionHeader
+import it.unina.informatica.app.ui.components.UninaSoftField
+import it.unina.informatica.app.ui.components.UninaSubBar
+import it.unina.informatica.app.ui.components.UninaSwitchRow
+import it.unina.informatica.app.ui.components.UninaTextLink
+import it.unina.informatica.app.ui.components.categoryDisplayIt
 import it.unina.informatica.app.ui.components.pluralIt
-import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
-import it.unina.informatica.app.ui.theme.StatusOnlineGreen
-import it.unina.informatica.app.ui.theme.StatusOnlineGreenDark
+import it.unina.informatica.app.ui.components.statusColorFor
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.CoursePalette
+import it.unina.informatica.app.ui.theme.LocalDesignColors
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommunityScreen(
     community: CommunityPayload,
@@ -115,8 +119,7 @@ fun CommunityScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val isDark = LocalIsDarkTheme.current
-    val successColor = if (isDark) StatusOnlineGreenDark else StatusOnlineGreen
+    val ext = LocalDesignColors.current
 
     var selectedPreset by remember(initialPreset) { mutableStateOf(initialPreset) }
     var title by remember(prefillTitle) { mutableStateOf(prefillTitle) }
@@ -143,8 +146,8 @@ fun CommunityScreen(
             }
             val resolved = IssueGatewayClient.resolveSelectedAttachment(context, uri)
             if (IssueGatewayClient.isBlockedExtension(resolved.name)) {
-                val ext = IssueGatewayClient.extractExtension(resolved.name)
-                warnings += "${resolved.name}: formato $ext non consentito per sicurezza."
+                val blockedExt = IssueGatewayClient.extractExtension(resolved.name)
+                warnings += "${resolved.name}: formato $blockedExt non consentito per sicurezza."
                 continue
             }
             if (resolved.sizeBytes > IssueGatewayClient.MAX_FILE_BYTES) {
@@ -173,472 +176,508 @@ fun CommunityScreen(
 
     val matchingCourses = remember(courses, course) {
         val q = course.trim().lowercase()
-        if (q.isBlank()) courses.take(10)
+        if (q.isBlank()) courses.take(8)
         else courses.filter {
             it.name.lowercase().contains(q) || it.aliases.lowercase().contains(q)
-        }.take(8)
+        }.take(6)
     }
 
     val canSubmitDirectly = isGatewayConfigured || isGithubLoggedIn
     val isFormValid = title.trim().length >= 4 && description.trim().length >= 5
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            if (selectedPreset.isAppRepo) "Segnalazioni & Idee App" else "Community & Segnalazioni",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (selectedPreset.isAppRepo && BuildConfig.IS_BETA) BetaBadge()
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-            )
-        }
-    ) { padding ->
-        LazyColumn(
+    // Schermata di conferma pulita dopo invio riuscito (Michela `inviata`)
+    val submittedResult = submitState.result
+    if (submittedResult != null) {
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            // Card risultato positivo dopo invio
-            submitState.result?.let { res ->
-                item {
-                    Card(
+            UninaSubBar(title = "Segnalazione", onBack = onBack)
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                UninaEmptyState(
+                    icon = Icons.Rounded.CheckCircle,
+                    iconTint = ext.ok,
+                    title = "Segnalazione inviata",
+                    subtitle = buildString {
+                        if (submittedResult.issueNumber != null) {
+                            append("È la numero ${submittedResult.issueNumber}. ")
+                        }
+                        append(
+                            if (submittedResult.submittedViaGithubAccount) {
+                                "Aperta col tuo account GitHub su ${submittedResult.repoSlug}."
+                            } else {
+                                "Puoi seguirne gli sviluppi su GitHub, anche senza account."
+                            }
+                        )
+                    },
+                ) {
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorderStroke(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(Icons.Rounded.CheckCircle, null, tint = successColor)
-                                Text(
-                                    "Segnalazione${res.issueNumber?.let { " #$it" }.orEmpty()} inviata!",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = successColor,
+                        UninaPillButton(
+                            text = "Apri su GitHub",
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            primary = true,
+                            onClick = { SystemIntents.openCustomTab(context, submittedResult.issueUrl) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        UninaPillButton(
+                            text = "Copia il link",
+                            icon = Icons.Rounded.ContentCopy,
+                            onClick = { SystemIntents.copyToClipboard(context, "Link Issue", submittedResult.issueUrl) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        UninaPillButton(
+                            text = "Nuova segnalazione",
+                            onClick = {
+                                onResetSubmitState()
+                                title = ""
+                                description = ""
+                                teamsCode = ""
+                                attachments = emptyList()
+                                attachmentWarning = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        UninaSubBar(
+            title = if (selectedPreset.isAppRepo) "Segnala un bug" else "Community",
+            onBack = onBack,
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 44.dp),
+        ) {
+            // 6 preset pillole orizzontali
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(IssuePreset.entries) { preset ->
+                        UninaFilterChip(
+                            label = preset.label,
+                            selected = selectedPreset == preset,
+                            onClick = {
+                                selectedPreset = preset
+                                if (submitState.error != null) onResetSubmitState()
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = buildString {
+                        if (selectedPreset.isAppRepo) {
+                            append("Versione ${BuildConfig.VERSION_NAME}. ")
+                        }
+                        append(
+                            if (isGithubLoggedIn && githubUsername.isNotBlank()) {
+                                "Invio con @$githubUsername. La segnalazione è pubblica."
+                            } else {
+                                "Non serve un account GitHub. La segnalazione è pubblica."
+                            }
+                        )
+                    },
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // Campi soft senza bordi (.fld)
+            item {
+                Spacer(Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (selectedPreset.showCourseFields) {
+                        UninaSoftField(
+                            label = "Corso",
+                            value = course,
+                            onValueChange = { course = it },
+                            placeholder = "Es. Reti, Programmazione 1",
+                        )
+                        if (matchingCourses.isNotEmpty() && matchingCourses.none { it.name.equals(course.trim(), true) }) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(matchingCourses, key = { it.name }) { c ->
+                                    UninaFilterChip(
+                                        label = CoursePalette.shortName(c.name),
+                                        selected = false,
+                                        onClick = { course = c.name },
+                                    )
+                                }
+                            }
+                        }
+                        UninaSoftField(
+                            label = "Docente, facoltativo",
+                            value = prof,
+                            onValueChange = { prof = it },
+                            placeholder = "Nome del docente",
+                        )
+                    }
+
+                    if (selectedPreset.showCategoryField) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Che cosa condividi",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            IssueGatewayClient.MATERIAL_CATEGORIES.forEach { cat ->
+                                UninaFilterChip(
+                                    label = categoryDisplayIt(cat),
+                                    selected = category == cat,
+                                    onClick = { category = cat },
                                 )
                             }
-                            Text(
-                                if (res.submittedViaGithubAccount) {
-                                    "Aperta col tuo account GitHub su ${res.repoSlug}."
-                                } else {
-                                    "Pubblicata senza account GitHub su ${res.repoSlug}. Puoi seguire gli aggiornamenti dal link qui sotto."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+                    }
+
+                    if (selectedPreset.showTeamsField) {
+                        UninaSoftField(
+                            label = "Codice o link Microsoft Teams",
+                            value = teamsCode,
+                            onValueChange = { teamsCode = it },
+                            placeholder = "Es. 3hlysq8 oppure https://teams.microsoft.com/...",
+                        )
+                    }
+
+                    UninaSoftField(
+                        label = "Titolo",
+                        value = title,
+                        onValueChange = { title = it },
+                        placeholder = selectedPreset.titleHint,
+                    )
+
+                    UninaSoftField(
+                        label = "Descrizione",
+                        value = description,
+                        onValueChange = { description = it },
+                        placeholder = selectedPreset.descriptionHint,
+                        minLines = 4,
+                        singleLine = false,
+                    )
+
+                    UninaSoftField(
+                        label = "Il tuo nome, facoltativo",
+                        value = contact,
+                        onValueChange = { contact = it },
+                        placeholder = "Nome, nickname o Telegram",
+                    )
+
+                    if (selectedPreset.showDiagnosticsToggle) {
+                        UninaSwitchRow(
+                            title = "Allega i dati del telefono",
+                            subtitle = "Versione dell'app, Android e modello",
+                            checked = includeDiagnostics,
+                            onCheckedChange = { includeDiagnostics = it },
+                            showTopDivider = false,
+                        )
+                    }
+                }
+            }
+
+            // Sezione Allegati fino a 90 MB
+            item {
+                Spacer(Modifier.height(22.dp))
+                UninaSectionHeader(
+                    title = if (attachments.isEmpty()) "Allegati" else "Allegati (${attachments.size}/${IssueGatewayClient.MAX_ATTACHMENTS})",
+                    trailing = {
+                        Text(
+                            text = "fino a 90 MB",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 14.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    UninaPillButton(
+                        text = "Foto o video",
+                        icon = Icons.Rounded.PermMedia,
+                        enabled = !submitState.submitting && attachments.size < IssueGatewayClient.MAX_ATTACHMENTS,
+                        onClick = {
+                            mediaPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    UninaPillButton(
+                        text = "File",
+                        icon = Icons.Rounded.AttachFile,
+                        enabled = !submitState.submitting && attachments.size < IssueGatewayClient.MAX_ATTACHMENTS,
+                        onClick = { filePicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                attachmentWarning?.let { warn ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = warn,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = ext.err,
+                    )
+                }
+
+                if (attachments.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        attachments.forEachIndexed { idx, att ->
+                            val isImg = att.mimeType.startsWith("image/")
+                            val isVid = att.mimeType.startsWith("video/")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(ext.tile)
+                                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Button(onClick = { SystemIntents.openCustomTab(context, res.issueUrl) }) {
-                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Apri su GitHub")
+                                Icon(
+                                    when {
+                                        isImg -> Icons.Rounded.Image
+                                        isVid -> Icons.Rounded.Videocam
+                                        else -> Icons.Rounded.Description
+                                    },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = att.name,
+                                        fontFamily = ArchivoFonts.body,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (att.sizeBytes > 0L) {
+                                        Text(
+                                            text = ContentHelpers.formatBytes(att.sizeBytes),
+                                            fontFamily = ArchivoFonts.body,
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                                OutlinedButton(onClick = {
-                                    SystemIntents.copyToClipboard(context, "Link Issue", res.issueUrl)
-                                }) {
-                                    Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Copia link")
-                                }
-                                TextButton(onClick = {
-                                    onResetSubmitState()
-                                    title = ""
-                                    description = ""
-                                    teamsCode = ""
-                                    attachments = emptyList()
-                                    attachmentWarning = null
-                                }) {
-                                    Text("Nuova segnalazione")
+                                IconButton(
+                                    enabled = !submitState.submitting,
+                                    onClick = {
+                                        attachments = attachments.toMutableList().apply { removeAt(idx) }
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Close, "Rimuovi", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Selettore 6 preset
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Scegli il tipo di segnalazione", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(IssuePreset.entries) { preset ->
-                            FilterChip(
-                                selected = selectedPreset == preset,
-                                onClick = {
-                                    selectedPreset = preset
-                                    if (submitState.result != null || submitState.error != null) {
-                                        onResetSubmitState()
-                                    }
-                                },
-                                label = { Text(preset.label) },
-                            )
-                        }
+                // Progresso upload / errore
+                if (submitState.submitting) {
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(submitState.progress.coerceIn(0.05f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
                     }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        buildString {
-                            append(
-                                if (isGithubLoggedIn && githubUsername.isNotBlank()) {
-                                    "Invio diretto con @$githubUsername"
-                                } else {
-                                    "Invio diretto senza account GitHub"
-                                }
-                            )
-                            append(" • Destinazione: ${selectedPreset.repoSlug.substringAfter('/')}")
+                        text = submitState.stageLabel,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                submitState.error?.let { err ->
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = err,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = ext.err,
+                    )
+                }
+
+                // Pulsante Invia principale + link Apri nel browser
+                Spacer(Modifier.height(22.dp))
+                if (canSubmitDirectly) {
+                    UninaPillButton(
+                        text = when {
+                            submitState.submitting -> "Invio in corso..."
+                            attachments.isNotEmpty() -> "Carica allegati e invia"
+                            else -> "Invia"
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        icon = Icons.AutoMirrored.Rounded.Send,
+                        primary = true,
+                        enabled = !submitState.submitting && isFormValid,
+                        onClick = {
+                            val diag = if (selectedPreset.showDiagnosticsToggle && includeDiagnostics) {
+                                "App: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})\n" +
+                                    "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
+                                    "Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}"
+                            } else ""
+                            val draft = IssueSubmissionDraft(
+                                preset = selectedPreset,
+                                title = title.trim(),
+                                description = description.trim(),
+                                course = if (selectedPreset.showCourseFields) course.trim() else "",
+                                prof = if (selectedPreset.showCourseFields) prof.trim() else "",
+                                category = if (selectedPreset.showCategoryField) category else "",
+                                teamsCode = if (selectedPreset.showTeamsField) teamsCode.trim() else "",
+                                contact = contact.trim(),
+                                deviceInfo = diag,
+                            )
+                            onSubmitIssue(draft, attachments)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (!isFormValid && !submitState.submitting) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Inserisci almeno un titolo (4+ caratteri) e una breve descrizione.",
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 13.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    UninaTextLink(
+                        text = "Apri nel browser",
+                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = {
+                            val finalTitle = IssueGatewayClient.formatFinalTitle(
+                                selectedPreset,
+                                title.ifBlank { selectedPreset.label },
+                            )
+                            if (selectedPreset.isAppRepo) {
+                                SystemIntents.openAppBetaFeedbackIssue(
+                                    context,
+                                    finalTitle,
+                                    description.ifBlank { SystemIntents.buildBetaDiagnosticsBody() },
+                                )
+                            } else {
+                                SystemIntents.openPrefilledGithubIssue(context, finalTitle, description)
+                            }
+                        },
                     )
                 }
             }
 
-            // Form principale + allegati
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (selectedPreset.showCourseFields) {
-                            OutlinedTextField(
-                                value = course,
-                                onValueChange = { course = it },
-                                label = { Text("Corso (es. Reti, Programmazione 1)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (matchingCourses.isNotEmpty() && matchingCourses.none { it.name.equals(course.trim(), true) }) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(matchingCourses, key = { it.name }) { c ->
-                                        SuggestionChip(
-                                            onClick = { course = c.name },
-                                            label = { Text(c.name, maxLines = 1) },
-                                        )
-                                    }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = prof,
-                                onValueChange = { prof = it },
-                                label = { Text("Docente (opzionale)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        if (selectedPreset.showCategoryField) {
-                            Text("Categoria materiale", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                IssueGatewayClient.MATERIAL_CATEGORIES.forEach { cat ->
-                                    FilterChip(
-                                        selected = category == cat,
-                                        onClick = { category = cat },
-                                        label = { Text(cat) },
-                                    )
-                                }
-                            }
-                        }
-
-                        if (selectedPreset.showTeamsField) {
-                            OutlinedTextField(
-                                value = teamsCode,
-                                onValueChange = { teamsCode = it },
-                                label = { Text("Codice o link Microsoft Teams") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        OutlinedTextField(
-                            value = title,
-                            onValueChange = { title = it },
-                            label = { Text("Titolo (${selectedPreset.titleHint})") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        OutlinedTextField(
-                            value = description,
-                            onValueChange = { description = it },
-                            label = { Text("Descrizione") },
-                            placeholder = { Text(selectedPreset.descriptionHint) },
-                            minLines = 4,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        OutlinedTextField(
-                            value = contact,
-                            onValueChange = { contact = it },
-                            label = { Text("Il tuo nome, nickname o @Telegram (opzionale)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        if (selectedPreset.showDiagnosticsToggle) {
-                            ToggleSettingRow(
-                                title = "Includi diagnostica dispositivo",
-                                subtitle = "v${BuildConfig.VERSION_NAME} • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • ${Build.MODEL}",
-                                checked = includeDiagnostics,
-                                onCheckedChange = { includeDiagnostics = it },
-                            )
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        // Sezione allegati (immagini, video, PDF, ZIP, qualsiasi file fino a 90 MB)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "Allegati (${attachments.size}/${IssueGatewayClient.MAX_ATTACHMENTS})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "Foto, video, PDF, ZIP • max 90 MB",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                OutlinedButton(
-                                    enabled = !submitState.submitting && attachments.size < IssueGatewayClient.MAX_ATTACHMENTS,
-                                    onClick = {
-                                        mediaPicker.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                                        )
-                                    },
-                                ) {
-                                    Icon(Icons.Rounded.PermMedia, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Foto / Video")
-                                }
-                                OutlinedButton(
-                                    enabled = !submitState.submitting && attachments.size < IssueGatewayClient.MAX_ATTACHMENTS,
-                                    onClick = { filePicker.launch(arrayOf("*/*")) },
-                                ) {
-                                    Icon(Icons.Rounded.AttachFile, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("PDF / ZIP / File")
-                                }
-                            }
-
-                            attachmentWarning?.let { warn ->
-                                Text(warn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                            }
-
-                            attachments.forEachIndexed { idx, att ->
-                                val isImg = att.mimeType.startsWith("image/")
-                                val isVid = att.mimeType.startsWith("video/")
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Icon(
-                                            when {
-                                                isImg -> Icons.Rounded.Image
-                                                isVid -> Icons.Rounded.Videocam
-                                                else -> Icons.Rounded.Description
-                                            },
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                att.name,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (att.sizeBytes > 0L) {
-                                                Text(
-                                                    ContentHelpers.formatBytes(att.sizeBytes),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                        IconButton(
-                                            enabled = !submitState.submitting,
-                                            onClick = {
-                                                attachments = attachments.toMutableList().apply { removeAt(idx) }
-                                            },
-                                        ) {
-                                            Icon(Icons.Rounded.Close, "Rimuovi allegato", Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (submitState.submitting) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                LinearProgressIndicator(
-                                    progress = { submitState.progress.coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Text(
-                                    submitState.stageLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-
-                        submitState.error?.let { err ->
-                            Text(
-                                err,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (canSubmitDirectly) {
-                                Button(
-                                    enabled = !submitState.submitting && isFormValid,
-                                    onClick = {
-                                        val diag = if (selectedPreset.showDiagnosticsToggle && includeDiagnostics) {
-                                            "App: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})\n" +
-                                                "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
-                                                "Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}"
-                                        } else ""
-                                        val draft = IssueSubmissionDraft(
-                                            preset = selectedPreset,
-                                            title = title.trim(),
-                                            description = description.trim(),
-                                            course = if (selectedPreset.showCourseFields) course.trim() else "",
-                                            prof = if (selectedPreset.showCourseFields) prof.trim() else "",
-                                            category = if (selectedPreset.showCategoryField) category else "",
-                                            teamsCode = if (selectedPreset.showTeamsField) teamsCode.trim() else "",
-                                            contact = contact.trim(),
-                                            deviceInfo = diag,
-                                        )
-                                        onSubmitIssue(draft, attachments)
-                                    },
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.Send, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        when {
-                                            submitState.submitting -> "Invio in corso..."
-                                            attachments.isNotEmpty() -> "Carica allegati e invia"
-                                            else -> "Invia segnalazione"
-                                        }
-                                    )
-                                }
-                            }
-                            TextButton(
-                                enabled = !submitState.submitting,
-                                onClick = {
-                                    val finalTitle = IssueGatewayClient.formatFinalTitle(
-                                        selectedPreset,
-                                        title.ifBlank { selectedPreset.label },
-                                    )
-                                    if (selectedPreset.isAppRepo) {
-                                        SystemIntents.openAppBetaFeedbackIssue(
-                                            context,
-                                            finalTitle,
-                                            description.ifBlank { SystemIntents.buildBetaDiagnosticsBody() },
-                                        )
-                                    } else {
-                                        SystemIntents.openPrefilledGithubIssue(
-                                            context,
-                                            finalTitle,
-                                            description,
-                                        )
-                                    }
-                                },
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Apri nel browser")
-                            }
-                        }
-
-                        if (!isFormValid && !submitState.submitting) {
-                            Text(
-                                "Inserisci almeno un titolo (4+ caratteri) e una breve descrizione per inviare.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-
+            // Bacheca "Materiali cercati" (righe borderless con divisore)
             if (!selectedPreset.isAppRepo) {
                 item {
-                    Text(
-                        "Bacheca \"Materiali cercati\" (${pluralIt(community.issues.size, "aperta", "aperte")})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                    Spacer(Modifier.height(28.dp))
+                    UninaSectionHeader(
+                        title = "Materiali cercati",
+                        trailing = {
+                            Text(
+                                text = pluralIt(community.issues.size, "aperta", "aperte"),
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        },
                     )
                 }
 
                 if (community.issues.isEmpty()) {
                     item {
-                        EmptyStateCard(
-                            Icons.Rounded.Campaign,
-                            "Nessuna richiesta aperta al momento",
-                            "La bacheca si aggiorna automaticamente via GitHub Pages (zero rate-limit su eduroam).",
+                        UninaEmptyState(
+                            icon = Icons.Rounded.Campaign,
+                            title = "Nessuna richiesta aperta",
+                            subtitle = "La bacheca si aggiorna automaticamente da GitHub Pages.",
                         )
                     }
                 } else {
-                    items(community.issues, key = { it.number }) { issue ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { SystemIntents.openCustomTab(context, issue.htmlUrl) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("#${issue.number} • ${issue.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    issue.labels.take(3).forEach { lb -> InfoBadge(lb) }
-                                    if (issue.author.isNotBlank()) InfoBadge("@${issue.author}")
+                    itemsIndexed(community.issues, key = { _, it -> it.number }) { idx, issue ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (idx > 0) UninaDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { SystemIntents.openCustomTab(context, issue.htmlUrl) }
+                                    .padding(vertical = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = issue.title,
+                                        fontFamily = ArchivoFonts.body,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.5.sp,
+                                        lineHeight = 20.sp,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val sub = listOfNotNull(
+                                        "Richiesta ${issue.number}",
+                                        issue.author.takeIf { it.isNotBlank() }?.let { "@$it" },
+                                    ).joinToString(", ")
+                                    Text(
+                                        text = sub,
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                         }
                     }
@@ -648,7 +687,6 @@ fun CommunityScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServicesStatusScreen(
     status: DietiStatusPayload,
@@ -656,78 +694,120 @@ fun ServicesStatusScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val ext = LocalDesignColors.current
     val formattedCheckedAt = remember(status.checkedAt) {
         ContentHelpers.formatIsoTimestampLocal(status.checkedAt)
     }
+    val allServices = remember(status) { status.services + status.extraServices }
+    val downServices = remember(allServices) { allServices.filter { !it.status.equals("online", ignoreCase = true) } }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Stato Servizi UNINA") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-                actions = {
-                    IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "Aggiorna") }
-                },
-            )
-        }
-    ) { padding ->
+    val bigHeadline = when {
+        downServices.isEmpty() -> "Funziona tutto"
+        downServices.size == 1 -> "${downServices.first().name.replace(" UNINA", "")} non risponde"
+        else -> "${downServices.size} servizi non rispondono"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        UninaSubBar(
+            title = "Stato servizi",
+            onBack = onBack,
+            actions = {
+                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = "Aggiorna",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+        )
+
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 44.dp),
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Portale CdL DIETI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            StatusPill(status = status.status, label = status.label)
+                Text(
+                    text = bigHeadline,
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = buildString {
+                        val dietiText = if (status.status.equals("online", ignoreCase = true)) {
+                            "Il portale DIETI è online."
+                        } else {
+                            status.summary.ifBlank { "Stato DIETI: ${status.label}." }
                         }
-                        Text(status.summary.ifBlank { "Monitoraggio automatico ogni 30 minuti." }, style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            "Ultimo controllo: $formattedCheckedAt • Uptime recente: ${status.uptimePct?.let { "$it%" } ?: "—"}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                        append(dietiText)
+                        if (formattedCheckedAt.isNotBlank() && formattedCheckedAt != "—") {
+                            append(" Ultimo controllo: $formattedCheckedAt, si ripete ogni 30 minuti.")
+                        } else {
+                            append(" Controllo automatico ogni 30 minuti.")
+                        }
+                    },
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 15.5.sp,
+                    lineHeight = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(22.dp))
             }
 
-            val allServices = status.services + status.extraServices
-            items(allServices, key = { it.id }) { svc ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { SystemIntents.openCustomTab(context, svc.url) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
-                ) {
+            itemsIndexed(allServices, key = { _, s -> s.id }) { idx, svc ->
+                val isOnline = svc.status.equals("online", ignoreCase = true)
+                val dotColor = statusColorFor(svc.status)
+                val detailText = if (isOnline && svc.latencyMs > 0) {
+                    "Online, risponde in ${String.format(Locale.ITALIAN, "%.1f", svc.latencyMs / 1000.0)} s"
+                } else {
+                    svc.detail.ifBlank { if (isOnline) "Online" else "Non raggiungibile" }
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (idx > 0) UninaDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .clickable { SystemIntents.openCustomTab(context, svc.url) }
+                            .padding(vertical = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(svc.detail.ifBlank { svc.url }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = svc.name,
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = detailText,
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 14.sp,
+                                color = if (isOnline) MaterialTheme.colorScheme.onSurfaceVariant else ext.err,
+                            )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        StatusPill(status = svc.status, label = svc.status.replaceFirstChar { it.uppercase() })
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
@@ -735,7 +815,7 @@ fun ServicesStatusScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     profile: UserProfile,
@@ -760,6 +840,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val ext = LocalDesignColors.current
     var customClientId by remember { mutableStateOf("") }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -772,290 +853,328 @@ fun SettingsScreen(
 
     val hasUpdate = ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Impostazioni & Backup") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-            )
-        }
-    ) { padding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        UninaSubBar(title = "Impostazioni", onBack = onBack)
+
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 44.dp),
         ) {
-            // Profilo accademico
+            // PROFILO
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
+                UninaSectionHeader(title = "Profilo")
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Profilo Studente", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(1, 2, 3).forEach { y ->
-                                FilterChip(
-                                    selected = profile.year == y,
-                                    onClick = {
-                                        val ch = if (y > 1 && profile.channel == "FG3") "FG1" else profile.channel
-                                        onUpdateAcademic(y, ch)
-                                    },
-                                    label = { Text("${y}° Anno") },
-                                )
-                            }
-                        }
-                        val channels = if (profile.year == 1) listOf("FG1", "FG2", "FG3") else listOf("FG1", "FG2")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            channels.forEach { ch ->
-                                FilterChip(
-                                    selected = profile.channel == ch,
-                                    onClick = { onUpdateAcademic(profile.year, ch) },
-                                    label = { Text(ch) },
-                                )
-                            }
-                        }
+                    listOf(1, 2, 3).forEach { y ->
+                        UninaFilterChip(
+                            label = "$y° anno",
+                            selected = profile.year == y,
+                            onClick = {
+                                val ch = if (y > 1 && profile.channel == "FG3") "FG1" else profile.channel
+                                onUpdateAcademic(y, ch)
+                            },
+                        )
                     }
                 }
-            }
-
-            // Tema e aspetto
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
+                Spacer(Modifier.height(10.dp))
+                val channels = if (profile.year == 1) listOf("FG1", "FG2", "FG3") else listOf("FG1", "FG2")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Aspetto & Tema", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(
-                                ThemeMode.SYSTEM to "Sistema",
-                                ThemeMode.LIGHT to "Chiaro",
-                                ThemeMode.DARK to "Scuro",
-                            ).forEach { (mode, lbl) ->
-                                FilterChip(
-                                    selected = profile.themeMode == mode,
-                                    onClick = { onSetThemeMode(mode) },
-                                    label = { Text(lbl) },
-                                )
-                            }
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            ToggleSettingRow(
-                                title = "Material You (Dynamic Color)",
-                                subtitle = "Adatta la palette ai colori dello sfondo Android",
-                                checked = profile.useDynamicColor,
-                                onCheckedChange = onSetDynamicColor,
-                            )
-                        }
-                        ToggleSettingRow(
-                            title = "Nero AMOLED puro",
-                            subtitle = "Sfondo #000000 in tema scuro per display OLED",
-                            checked = profile.amoledDark,
-                            onCheckedChange = onSetAmoledDark,
+                    channels.forEach { ch ->
+                        UninaFilterChip(
+                            label = ch,
+                            selected = profile.channel == ch,
+                            onClick = { onUpdateAcademic(profile.year, ch) },
                         )
                     }
                 }
             }
 
-            // Notifiche WorkManager
+            // ASPETTO
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
+                Spacer(Modifier.height(30.dp))
+                UninaSectionHeader(title = "Aspetto")
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Notifiche in Background", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        ToggleSettingRow(
-                            title = "Abilita notifiche automatiche",
-                            subtitle = "Controllo leggero (< 1 KB) ogni 6 ore",
-                            checked = profile.notificationsEnabled,
-                            onCheckedChange = { onUpdateNotifPrefs(it, null, null, null) },
-                        )
-                        ToggleSettingRow(
-                            title = "Nuovi file nei corsi fissati",
-                            subtitle = "Avvisa quando escono nuove slide o tracce",
-                            checked = profile.notifyNewFiles,
-                            onCheckedChange = { onUpdateNotifPrefs(null, it, null, null) },
-                        )
-                        ToggleSettingRow(
-                            title = "Promemoria appelli & cambi DIETI",
-                            subtitle = "Avvisi a 7 giorni e 1 giorno dagli esami salvati",
-                            checked = profile.notifyExamReminders,
-                            onCheckedChange = { onUpdateNotifPrefs(null, null, it, null) },
-                        )
-                        ToggleSettingRow(
-                            title = "Ripristino sito DIETI",
-                            subtitle = "Notifica quando torna online dopo un down",
-                            checked = profile.notifyDietiRecovery,
-                            onCheckedChange = { onUpdateNotifPrefs(null, null, null, it) },
+                    listOf(
+                        ThemeMode.SYSTEM to "Sistema",
+                        ThemeMode.LIGHT to "Chiaro",
+                        ThemeMode.DARK to "Scuro",
+                    ).forEach { (mode, lbl) ->
+                        UninaFilterChip(
+                            label = lbl,
+                            selected = profile.themeMode == mode,
+                            onClick = { onSetThemeMode(mode) },
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    UninaSwitchRow(
+                        title = "Colori dello sfondo",
+                        subtitle = "Prende la tinta dallo sfondo del telefono. I corsi tengono il loro colore",
+                        checked = profile.useDynamicColor,
+                        onCheckedChange = onSetDynamicColor,
+                        showTopDivider = false,
+                    )
+                }
+                UninaSwitchRow(
+                    title = "Nero pieno",
+                    subtitle = "Nel tema scuro, per gli schermi OLED",
+                    checked = profile.amoledDark,
+                    onCheckedChange = onSetAmoledDark,
+                    showTopDivider = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                )
             }
 
-            // Backup Locale JSON
+            // NOTIFICHE
             item {
-                Card(
+                Spacer(Modifier.height(26.dp))
+                UninaSectionHeader(title = "Notifiche")
+                UninaSwitchRow(
+                    title = "Notifiche automatiche",
+                    subtitle = "Un controllo leggero ogni 6 ore",
+                    checked = profile.notificationsEnabled,
+                    onCheckedChange = { onUpdateNotifPrefs(it, null, null, null) },
+                    showTopDivider = false,
+                )
+                UninaSwitchRow(
+                    title = "Nuovi file nei corsi fissati",
+                    subtitle = "Slide e tracce appena caricate",
+                    checked = profile.notifyNewFiles,
+                    onCheckedChange = { onUpdateNotifPrefs(null, it, null, null) },
+                )
+                UninaSwitchRow(
+                    title = "Appelli salvati",
+                    subtitle = "7 giorni prima e il giorno prima",
+                    checked = profile.notifyExamReminders,
+                    onCheckedChange = { onUpdateNotifPrefs(null, null, it, null) },
+                )
+                UninaSwitchRow(
+                    title = "Sito DIETI di nuovo online",
+                    subtitle = "Dopo un'interruzione",
+                    checked = profile.notifyDietiRecovery,
+                    onCheckedChange = { onUpdateNotifPrefs(null, null, null, it) },
+                )
+            }
+
+            // BACKUP LOCALE
+            item {
+                Spacer(Modifier.height(26.dp))
+                UninaSectionHeader(title = "Backup")
+                Text(
+                    text = "Libretto, caselle e progressi in un file.",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Backup Locale (Libretto, Checklist & Progressi)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { exportLauncher.launch("unina-informatica-backup.json") },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Rounded.Backup, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Esporta JSON")
-                            }
-                            OutlinedButton(
-                                onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Rounded.CloudDownload, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Importa JSON")
-                            }
-                        }
-                    }
+                    UninaPillButton(
+                        text = "Esporta",
+                        icon = Icons.Rounded.Upload,
+                        onClick = { exportLauncher.launch("unina-informatica-backup.json") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    UninaPillButton(
+                        text = "Importa",
+                        icon = Icons.Rounded.Download,
+                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
-            // Login GitHub OAuth Device Flow Opzionale + Backup Gist Privato
+            // ACCOUNT GITHUB OPZIONALE (OAuth Device Flow + Gist)
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Account GitHub Opzionale (OAuth Device Flow)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Permette backup cloud sul tuo Gist privato e creazione Issue nativa. Token cifrato in Android Keystore.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Spacer(Modifier.height(28.dp))
+                UninaSectionHeader(title = "Account GitHub")
+                Text(
+                    text = "Facoltativo. Salva il backup in un tuo Gist privato e firma le segnalazioni.",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                if (isGithubLoggedIn) {
+                    Text(
+                        text = "Connesso come @${profile.githubUsername.ifBlank { "GitHub" }}",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.5.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        UninaPillButton(
+                            text = "Salva su Gist",
+                            icon = Icons.Rounded.CloudUpload,
+                            primary = true,
+                            onClick = onSyncGist,
+                            modifier = Modifier.weight(1f),
                         )
-                        if (isGithubLoggedIn) {
-                            Text("Connesso come @${profile.githubUsername.ifBlank { "GitHub" }}", fontWeight = FontWeight.SemiBold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = onSyncGist, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.CloudUpload, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Salva su Gist")
-                                }
-                                OutlinedButton(onClick = onRestoreGist, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.CloudDownload, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Ripristina")
-                                }
-                            }
-                            OutlinedButton(onClick = onDisconnectGithub) { Text("Disconnetti GitHub") }
-                        } else {
-                            if (BuildConfig.GITHUB_OAUTH_CLIENT_ID.isBlank()) {
-                                OutlinedTextField(
-                                    value = customClientId,
-                                    onValueChange = { customClientId = it },
-                                    label = { Text("GitHub OAuth Client ID (opzionale)") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Button(onClick = { onStartGithubLogin(customClientId.trim()) }) {
-                                Text("Collega account GitHub")
-                            }
-                            devicePrompt?.let { p ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("Codice: ${p.userCode}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            OutlinedButton(onClick = { SystemIntents.copyToClipboard(context, "Codice GitHub", p.userCode) }) {
-                                                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Copia")
-                                            }
-                                            Button(onClick = { SystemIntents.openCustomTab(context, p.verificationUri) }) {
-                                                Text("Apri GitHub")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        oauthMessage?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
+                        UninaPillButton(
+                            text = "Ripristina",
+                            icon = Icons.Rounded.CloudDownload,
+                            onClick = onRestoreGist,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                }
-            }
-
-            // Versione & Auto-Updater GitHub Releases
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Spacer(Modifier.height(10.dp))
+                    UninaPillButton(
+                        text = "Disconnetti GitHub",
+                        onClick = onDisconnectGithub,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    if (BuildConfig.GITHUB_OAUTH_CLIENT_ID.isBlank()) {
+                        UninaSoftField(
+                            label = "GitHub OAuth Client ID",
+                            value = customClientId,
+                            onValueChange = { customClientId = it },
+                            placeholder = "Ov23li...",
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    UninaPillButton(
+                        text = "Collega l'account",
+                        icon = Icons.Rounded.Link,
+                        onClick = { onStartGithubLogin(customClientId.trim()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    devicePrompt?.let { p ->
+                        Spacer(Modifier.height(14.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(ext.tile)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text("Versione App & Aggiornamenti", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            if (BuildConfig.IS_BETA) BetaBadge()
-                        }
-                        Text(
-                            "Installata: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})" +
-                                if (appRelease.versionName.isNotBlank()) " • Ultima su GitHub: v${appRelease.versionName}" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        if (BuildConfig.IS_BETA) {
                             Text(
-                                "Stai usando la Beta pubblica per studenti tester. Gli aggiornamenti vengono notificati automaticamente in-app.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = "Codice dispositivo: ${p.userCode}",
+                                fontFamily = ArchivoFonts.displayWide,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
-                        }
-                        if (apkDownload.downloading) {
-                            LinearProgressIndicator(progress = { apkDownload.progressPct / 100f }, modifier = Modifier.fillMaxWidth())
-                            Text("Download APK: ${apkDownload.progressPct}%", style = MaterialTheme.typography.labelSmall)
-                        } else if (hasUpdate) {
-                            Button(onClick = onInstallUpdate) {
-                                Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Aggiorna a v${appRelease.versionName}")
-                            }
-                        } else {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (BuildConfig.IS_BETA) {
-                                    Button(onClick = onOpenBetaFeedback) {
-                                        Icon(Icons.Rounded.BugReport, null, Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Segnala bug Beta")
-                                    }
-                                }
-                                OutlinedButton(onClick = { SystemIntents.openCustomTab(context, appRelease.releaseUrl) }) {
-                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("GitHub Releases")
-                                }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                UninaPillButton(
+                                    text = "Copia",
+                                    icon = Icons.Rounded.ContentCopy,
+                                    onClick = { SystemIntents.copyToClipboard(context, "Codice GitHub", p.userCode) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                UninaPillButton(
+                                    text = "Apri GitHub",
+                                    primary = true,
+                                    onClick = { SystemIntents.openCustomTab(context, p.verificationUri) },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
+                }
+
+                oauthMessage?.let { msg ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = msg,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            // VERSIONE & AGGIORNAMENTI
+            item {
+                Spacer(Modifier.height(28.dp))
+                UninaSectionHeader(title = "Versione")
+                Spacer(Modifier.height(4.dp))
+                VersionMetaRow(label = "Installata", value = BuildConfig.VERSION_NAME.replace("-", " "), showTopDivider = false)
+                VersionMetaRow(
+                    label = "Ultima disponibile",
+                    value = appRelease.versionName.ifBlank { BuildConfig.VERSION_NAME }.replace("-", " "),
+                    showTopDivider = true,
+                )
+
+                if (apkDownload.downloading) {
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((apkDownload.progressPct / 100f).coerceIn(0.05f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Download aggiornamento: ${apkDownload.progressPct}%",
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else if (hasUpdate) {
+                    Spacer(Modifier.height(16.dp))
+                    UninaPillButton(
+                        text = "Aggiorna a v${appRelease.versionName}",
+                        icon = Icons.Rounded.SystemUpdate,
+                        primary = true,
+                        onClick = onInstallUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    UninaPillButton(
+                        text = "Segnala un bug",
+                        icon = Icons.Rounded.BugReport,
+                        onClick = onOpenBetaFeedback,
+                        modifier = Modifier.weight(1f),
+                    )
+                    UninaPillButton(
+                        text = "Versioni",
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { SystemIntents.openCustomTab(context, appRelease.releaseUrl) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -1063,25 +1182,34 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun ToggleSettingRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+private fun VersionMetaRow(
+    label: String,
+    value: String,
+    showTopDivider: Boolean,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showTopDivider) UninaDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                fontFamily = ArchivoFonts.body,
+                fontSize = 15.5.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = value,
+                fontFamily = ArchivoFonts.body,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.5.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
         }
-        Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

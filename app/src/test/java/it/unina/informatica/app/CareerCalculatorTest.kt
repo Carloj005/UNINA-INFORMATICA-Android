@@ -8,6 +8,8 @@ import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.data.repository.CourseUnlockState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,5 +97,28 @@ class CareerCalculatorTest {
             ),
             orderedNames,
         )
+    }
+
+    @Test
+    fun calculatesMinAverageFor110AndRequiredRemainingAverage() {
+        val rules = GraduationRulesPayload()
+        val minAvg = CareerCalculator.minAverageFor110(rules, GraduationTimeline.WITHIN_3_YEARS, commissionPoints = 4)
+        // With 3-year speed bonus (+5) and commission (+4), ~26.4 avg reaches >= 109.5 -> 110
+        assertTrue("Expected minAvg around 26.2..26.8, got $minAvg", minAvg in 26.0..27.0)
+        val atMin = CareerCalculator.calculateFromContinuousAverage(minAvg, rules, GraduationTimeline.WITHIN_3_YEARS, 4)
+        assertEquals(110, atMin.projectedFinalScore)
+
+        // If 18 CFU passed with low 20, remaining 150 CFU need higher avg than minAvg
+        val lowStart = listOf(
+            ExamRecordBackup("Analisi Matematica 1", cfu = 9, grade = 20),
+            ExamRecordBackup("Architettura degli Elaboratori", cfu = 9, grade = 20),
+        )
+        val needed = CareerCalculator.requiredAverageForRemaining(lowStart, minAvg, totalGradedCfu = 168)
+        assertNotNull(needed)
+        assertTrue("Expected required average > minAvg, got $needed", needed!! > minAvg)
+
+        // When all graded CFU are already completed, requiredAverageForRemaining returns null
+        val full = listOf(ExamRecordBackup("Tutti", cfu = 168, grade = 28))
+        assertNull(CareerCalculator.requiredAverageForRemaining(full, minAvg, totalGradedCfu = 168))
     }
 }

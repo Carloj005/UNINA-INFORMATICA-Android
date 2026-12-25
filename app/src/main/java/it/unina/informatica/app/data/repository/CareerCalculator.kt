@@ -4,6 +4,8 @@ import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.model.GraduationRulesPayload
 import it.unina.informatica.app.data.model.GraduationTimeline
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -42,6 +44,96 @@ data class CoursePrerequisiteNode(
  * Guida dello Studente Informatica Federico II A.A. 2026/2027 (Sezione 11).
  */
 object CareerCalculator {
+
+    const val MIN_EXAMS_FOR_PROJECTION: Int = 3
+    const val DEFAULT_GRADED_CFU: Int = 168
+
+    fun formatGradeShort(grade: Int): String = if (grade > 30) "30L" else grade.toString()
+
+    fun formatGradeLong(grade: Int): String = if (grade > 30) "30 e lode" else grade.toString()
+
+    fun totalGradedCfu(courses: List<CourseDto>): Int {
+        val mandatory = courses
+            .filter { it.yearGroup != "Esami a Scelta" }
+            .sumOf { parseCfu(it.cfu) }
+        return if (mandatory > 0) mandatory + 12 else DEFAULT_GRADED_CFU
+    }
+
+    /**
+     * Calcola proiezione laurea partendo da una media ponderata continua su 30 (usato per obiettivo < 3 esami).
+     */
+    fun calculateFromContinuousAverage(
+        weightedAvg30: Double,
+        rules: GraduationRulesPayload = GraduationRulesPayload(),
+        timeline: GraduationTimeline = GraduationTimeline.WITHIN_3_YEARS,
+        commissionPoints: Int = 4,
+    ): CareerSummary {
+        val avg = weightedAvg30.coerceIn(18.0, 30.0)
+        val base110 = (avg * 110.0) / 30.0
+        val speedBonus = speedBonusFor(timeline, rules)
+        val avgBonus = if (base110 >= rules.averageBonus.minBase110) {
+            val rawBonus = (base110 * rules.averageBonus.slopeNumerator / rules.averageBonus.slopeDenominator) -
+                rules.averageBonus.offset
+            rawBonus.coerceIn(0.0, rules.averageBonus.maxPoints)
+        } else {
+            0.0
+        }
+        val clampedCommission = commissionPoints.coerceIn(rules.commissionMinPoints, rules.commissionMaxPoints)
+        val rawTotal = base110 + clampedCommission + speedBonus + avgBonus
+        val finalScore = min(110, rawTotal.roundToInt())
+        val lodeEligible = avg >= rules.lode.minWeightedAverage30 &&
+            rawTotal.roundToInt() >= rules.lode.minFinalScore
+        return CareerSummary(
+            passedExamsCount = 0,
+            totalPassedCfu = 0,
+            electivePassedCfu = 0,
+            arithmeticAverage30 = avg,
+            weightedAverage30 = avg,
+            base110 = base110,
+            speedBonus = speedBonus,
+            averageBonus = avgBonus,
+            commissionPoints = clampedCommission,
+            projectedRawScore = rawTotal,
+            projectedFinalScore = finalScore,
+            lodeEligible = lodeEligible,
+            laudeCount = 0,
+        )
+    }
+
+    /**
+     * Media minima su 30 necessaria per raggiungere almeno 110 con i parametri scelti.
+     */
+    fun minAverageFor110(
+        rules: GraduationRulesPayload = GraduationRulesPayload(),
+        timeline: GraduationTimeline = GraduationTimeline.WITHIN_3_YEARS,
+        commissionPoints: Int = 4,
+    ): Double {
+        var m = 18.0
+        while (m <= 30.001) {
+            val res = calculateFromContinuousAverage(m, rules, timeline, commissionPoints)
+            if (res.projectedFinalScore >= 110) return m
+            m += 0.01
+        }
+        return 30.1
+    }
+
+    /**
+     * Media ponderata necessaria negli esami rimanenti (su `totalGradedCfu`) per chiudere con `targetAvg`,
+     * arrotondata per eccesso al decimo (identico al prototipo di Michela).
+     */
+    fun requiredAverageForRemaining(
+        exams: List<ExamRecordBackup>,
+        targetAvg: Double,
+        totalGradedCfu: Int = DEFAULT_GRADED_CFU,
+    ): Double? {
+        val passedCfu = exams.sumOf { it.cfu.coerceAtLeast(0) }
+        val remaining = totalGradedCfu - passedCfu
+        if (remaining <= 0) return null
+        val currentWeighted = exams.sumOf { it.cfu.coerceAtLeast(0).toDouble() * it.grade.coerceIn(18, 30) }
+        val needed = (targetAvg * totalGradedCfu - currentWeighted) / remaining.toDouble()
+        val roundedUp = ceil(needed * 10.0 - 1e-6) / 10.0
+        return max(18.0, roundedUp)
+    }
 
     fun parseCfu(raw: String): Int {
         val m = Regex("""(\d+)""").find(raw)

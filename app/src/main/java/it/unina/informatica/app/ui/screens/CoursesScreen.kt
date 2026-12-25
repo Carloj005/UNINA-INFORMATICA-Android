@@ -1,46 +1,47 @@
 package it.unina.informatica.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,22 +50,55 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import it.unina.informatica.app.data.model.CalendarPayload
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CourseDto
+import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.data.repository.ContentHelpers
-import it.unina.informatica.app.ui.components.EmptyStateCard
-import it.unina.informatica.app.ui.components.InfoBadge
-import it.unina.informatica.app.ui.components.SectionHeader
+import it.unina.informatica.app.ui.components.CourseCfuBadge
+import it.unina.informatica.app.ui.components.HeroTranslucentButton
+import it.unina.informatica.app.ui.components.StatusBarLightIconsEffect
 import it.unina.informatica.app.ui.components.SystemIntents
-import it.unina.informatica.app.ui.components.cardBorderStroke
-import it.unina.informatica.app.ui.components.pluralIt
+import it.unina.informatica.app.ui.components.UninaActionPill
+import it.unina.informatica.app.ui.components.UninaCheckbox
+import it.unina.informatica.app.ui.components.UninaDivider
+import it.unina.informatica.app.ui.components.UninaEmptyState
+import it.unina.informatica.app.ui.components.UninaFilterChip
+import it.unina.informatica.app.ui.components.UninaPillButton
+import it.unina.informatica.app.ui.components.UninaSectionHeader
+import it.unina.informatica.app.ui.components.UninaTopBar
+import it.unina.informatica.app.ui.components.categoryDisplayIt
+import it.unina.informatica.app.ui.components.cleanDisplayFileName
+import it.unina.informatica.app.ui.components.formatIsoDayMonthShort
+import it.unina.informatica.app.ui.components.semesterLabelIt
+import it.unina.informatica.app.ui.components.yearShortIt
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.CoursePalette
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
+private val COURSE_YEAR_FILTERS = listOf(
+    "Tutti" to "Tutti",
+    "Fissati" to "Fissati",
+    "Primo Anno" to "1° anno",
+    "Secondo Anno" to "2° anno",
+    "Terzo Anno" to "3° anno",
+    "Esami a Scelta" to "A scelta",
+)
+
+private val YEAR_ORDER = mapOf(
+    "Primo Anno" to 1,
+    "Secondo Anno" to 2,
+    "Terzo Anno" to 3,
+    "Esami a Scelta" to 4,
+)
+
 @Composable
 fun CoursesScreen(
     courses: List<CourseDto>,
@@ -73,94 +107,98 @@ fun CoursesScreen(
     onOpenCourse: (CourseDto) -> Unit,
 ) {
     var selectedYear by rememberSaveable { mutableStateOf("Tutti") }
-    val yearFilters = listOf("Tutti", "Fissati", "Primo Anno", "Secondo Anno", "Terzo Anno", "Esami a Scelta")
 
-    val filtered = remember(courses, pinnedCourses, selectedYear) {
+    val filtered = remember(courses, selectedYear, pinnedCourses) {
         val base = when (selectedYear) {
             "Tutti" -> courses
             "Fissati" -> courses.filter { it.name in pinnedCourses }
             else -> courses.filter { it.yearGroup == selectedYear }
         }
-        base.sortedWith(compareByDescending<CourseDto> { it.name in pinnedCourses }.thenBy { it.name })
+        base.sortedWith(
+            compareByDescending<CourseDto> { it.name in pinnedCourses }
+                .thenBy { YEAR_ORDER[it.yearGroup] ?: 9 }
+                .thenBy { it.name }
+        )
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 20.dp),
     ) {
-        Text("Insegnamenti & Codici Teams", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-
+        Spacer(Modifier.height(8.dp))
+        UninaTopBar(title = "Corsi")
+        Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(yearFilters) { label ->
-                FilterChip(
-                    selected = selectedYear == label,
-                    onClick = { selectedYear = label },
-                    label = { Text(label) },
+            items(COURSE_YEAR_FILTERS) { (key, label) ->
+                UninaFilterChip(
+                    label = label,
+                    selected = selectedYear == key,
+                    onClick = { selectedYear = key },
                 )
             }
         }
+        Spacer(Modifier.height(8.dp))
 
         if (filtered.isEmpty()) {
-            EmptyStateCard(
+            UninaEmptyState(
                 icon = Icons.Rounded.School,
-                title = "Nessun corso in questa vista",
-                subtitle = "Fissa i corsi del tuo semestre toccando l'icona pin.",
+                title = if (selectedYear == "Fissati") "Nessun corso fissato" else "Nessun corso",
+                subtitle = if (selectedYear == "Fissati") {
+                    "Tocca la puntina accanto a un corso per tenerlo in cima."
+                } else {
+                    "Sincronizza il catalogo dalla schermata Oggi."
+                },
             )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(filtered, key = { it.name }) { course ->
+            LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                itemsIndexed(filtered, key = { _, c -> c.name }) { idx, course ->
                     val isPinned = course.name in pinnedCourses
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenCourse(course) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorderStroke(),
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
+                    val cfu = CareerCalculator.parseCfu(course.cfu)
+                    val tone = CoursePalette.toneFor(course.name)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (idx > 0) UninaDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenCourse(course) }
+                                .padding(vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            CourseCfuBadge(cfu = cfu, tone = tone)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    course.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f),
+                                    text = course.name,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 20.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                IconButton(onClick = { onTogglePin(course.name) }) {
-                                    Icon(
-                                        Icons.Rounded.PushPin,
-                                        contentDescription = if (isPinned) "Rimuovi dai fissati" else "Fissa corso",
-                                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                    )
-                                }
+                                val filesText = if (course.fileCount > 0) "${course.fileCount} file" else "nessun file"
+                                Text(
+                                    text = "$cfu CFU, ${yearShortIt(course.yearGroup)}, $filesText",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            IconButton(
+                                onClick = { onTogglePin(course.name) },
+                                modifier = Modifier.size(44.dp),
                             ) {
-                                InfoBadge(text = "${course.yearGroup} • ${course.semester}")
-                                InfoBadge(text = "${course.cfu} CFU")
-                                InfoBadge(
-                                    text = "${course.fileCount} file",
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                Icon(
+                                    imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = "Fissa ${course.name}",
+                                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            val teamsCount = course.profs.count { it.teamsCode.isNotBlank() || it.teamsUrl.isNotBlank() }
-                            Text(
-                                "${pluralIt(course.profs.size, "docente", "docenti")} • " +
-                                    "${pluralIt(teamsCount, "codice Teams", "codici Teams")} • " +
-                                    "Propedeuticità: ${course.propedeuticita.ifBlank { "Nessuna" }}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                     }
                 }
@@ -169,12 +207,13 @@ fun CoursesScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CourseDetailScreen(
     course: CourseDto,
     files: List<CatalogFile>,
     calendar: CalendarPayload,
+    passedCourseNames: Set<String>,
     isPinned: Boolean,
     completedChecklist: Set<String>,
     offlinePaths: Set<String>,
@@ -187,9 +226,15 @@ fun CourseDetailScreen(
     onOpenReportIssue: (title: String, body: String) -> Unit,
 ) {
     val context = LocalContext.current
-    var selectedCat by remember { mutableStateOf("Tutti") }
+    val tone = CoursePalette.toneFor(course.name)
+    StatusBarLightIconsEffect(lightIcons = !tone.isLightFill)
+    val cfu = CareerCalculator.parseCfu(course.cfu)
+    var selectedCat by remember(course.name) { mutableStateOf("Tutti") }
 
-    val categories = remember(files) { listOf("Tutti") + files.map { it.cat }.distinct().sorted() }
+    val categoriesWithCount = remember(files) {
+        val counts = files.groupingBy { it.cat }.eachCount()
+        listOf("Tutti" to files.size) + counts.entries.sortedBy { it.key }.map { it.key to it.value }
+    }
     val filteredFiles = remember(files, selectedCat) {
         if (selectedCat == "Tutti") files else files.filter { it.cat == selectedCat }
     }
@@ -216,255 +261,432 @@ fun CourseDetailScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(course.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-                actions = {
-                    IconButton(onClick = onTogglePin) {
-                        Icon(
-                            Icons.Rounded.PushPin,
-                            contentDescription = "Fissa corso",
-                            tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = { onOpenReportIssue("", "") }
-                    ) {
-                        Icon(Icons.Rounded.Flag, "Segnala o invia materiale")
-                    }
-                },
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // Scheda info + progresso studio
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
+    val normalizedPassed = remember(passedCourseNames) {
+        passedCourseNames.map { ContentHelpers.normalizeForSearch(it) }.toSet()
+    }
+    val formattedPrereqs = remember(course.propedeuticita, normalizedPassed) {
+        val raw = course.propedeuticita.trim()
+        if (raw.isBlank() || raw.equals("Nessuna", true)) "Nessuna"
+        else raw.split(",").map { part ->
+            val p = part.trim()
+            if (ContentHelpers.normalizeForSearch(p) in normalizedPassed) "$p (superato)" else p
+        }.joinToString(", ")
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = 36.dp),
+    ) {
+        // Header full-bleed colorato con il colore identitario del corso
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+                    .background(tone.fill)
+                    .statusBarsPadding()
+                    .padding(bottom = 26.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            InfoBadge(text = "${course.cfu} CFU")
-                            if (course.ssd.isNotBlank()) InfoBadge(text = course.ssd)
-                            InfoBadge(text = "${course.yearGroup} • ${course.semester}")
-                        }
-                        if (course.propedeuticita.isNotBlank()) {
-                            Text("Propedeuticità: ${course.propedeuticita}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (course.modalita.isNotBlank()) {
-                            Text("Modalità esame: ${course.modalita}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-
-                        if (studyableFiles.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Progresso studio: $studiedCount / ${studyableFiles.size} " +
-                                    "${if (studyableFiles.size == 1) "file" else "file"} completati (${(progressRatio * 100).toInt()}%)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            LinearProgressIndicator(progress = { progressRatio }, modifier = Modifier.fillMaxWidth())
-                        }
-
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            AssistChip(
-                                onClick = { onStartPomodoroForCourse(course.name) },
-                                leadingIcon = { Icon(Icons.Rounded.Timer, null, Modifier.size(16.dp)) },
-                                label = { Text("Studia (Pomodoro)") },
-                            )
-                            if (oralMdFiles.isNotEmpty()) {
-                                AssistChip(
-                                    onClick = { onOpenFlashcards(oralMdFiles.first()) },
-                                    leadingIcon = { Icon(Icons.Rounded.Quiz, null, Modifier.size(16.dp)) },
-                                    label = { Text("Quiz Orale") },
-                                )
-                            }
-                        }
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro", tint = tone.onFill)
                     }
-                }
-            }
-
-            // Docenti, Codici Teams & Hub Contatti
-            item {
-                SectionHeader(title = "Docenti, Teams & Contatti", subtitle = "Copia codice, scrivi email o apri Docenti UNINA")
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    course.profs.forEach { prof ->
-                        val normProf = ContentHelpers.normalizeForSearch(
-                            prof.display.replace("Prof.ssa", "", true).replace("Prof.", "", true)
-                        )
-                        val profTokens = normProf.split(' ').filter { it.length >= 3 }
-                        val matchedEmail = profEmailEntries.firstOrNull { (calProf, _) ->
-                            (normProf.isNotBlank() && (calProf.contains(normProf) || normProf.contains(calProf))) ||
-                                (profTokens.isNotEmpty() && profTokens.last().let { last -> calProf.contains(last) } &&
-                                    (profTokens.size == 1 || calProf.contains(profTokens.first())))
-                        }?.second.orEmpty()
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(prof.display, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Spacer(Modifier.width(8.dp))
-                                    InfoBadge(text = "${prof.fileCount} file")
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (prof.teamsCode.isNotBlank()) {
-                                        AssistChip(
-                                            onClick = {
-                                                SystemIntents.copyToClipboard(
-                                                    context,
-                                                    "Codice Teams",
-                                                    prof.teamsCode,
-                                                    "Codice Teams copiato: ${prof.teamsCode}"
-                                                )
-                                            },
-                                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
-                                            label = { Text("Teams: ${prof.teamsCode}") },
-                                        )
-                                    } else if (prof.teamsUrl.startsWith("https://")) {
-                                        AssistChip(
-                                            onClick = { SystemIntents.openCustomTab(context, prof.teamsUrl) },
-                                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp)) },
-                                            label = { Text("Apri Teams") },
-                                        )
-                                    }
-                                    if (matchedEmail.isNotBlank()) {
-                                        AssistChip(
-                                            onClick = { SystemIntents.openEmail(context, matchedEmail, course.name, prof.display) },
-                                            leadingIcon = { Icon(Icons.Rounded.Email, null, Modifier.size(16.dp)) },
-                                            label = { Text("Email") },
-                                        )
-                                    }
-                                    AssistChip(
-                                        onClick = { SystemIntents.openDocentiUnina(context, prof.display) },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp)) },
-                                        label = { Text("Docenti UNINA") },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Appelli DIETI del corso
-            if (courseExams.isNotEmpty()) {
-                item {
-                    SectionHeader(title = "Appelli d'esame DIETI", subtitle = "Tocca una data per aggiungerla al calendario")
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        courseExams.forEach { entry ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = cardBorderStroke(),
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        entry.prof + if (entry.channel.isNotBlank()) " • ${entry.channel}" else "",
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        entry.dates.forEach { d ->
-                                            AssistChip(
-                                                onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
-                                                leadingIcon = { Icon(Icons.Rounded.EventAvailable, null, Modifier.size(15.dp)) },
-                                                label = { Text(d.display + if (d.isTentative) " ⚠" else "") },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // File del corso con checklist studio
-            item {
-                SectionHeader(title = "Materiali (${filteredFiles.size})", subtitle = "Spunta la casella per tracciare lo studio")
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categories) { cat ->
-                        FilterChip(
-                            selected = selectedCat == cat,
-                            onClick = { selectedCat = cat },
-                            label = { Text(cat) },
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onTogglePin, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = "Fissa corso",
+                            tint = tone.onFill,
                         )
                     }
+                    IconButton(onClick = { onOpenReportIssue("", "") }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Flag, "Invia o segnala materiale", tint = tone.onFill)
+                    }
                 }
-            }
 
-            if (filteredFiles.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.School,
-                        title = "Nessun materiale caricato per ora",
-                        subtitle = "Puoi contribuire inviando appunti o tracce dall'icona bandiera in alto.",
+                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                    Text(
+                        text = course.name,
+                        fontFamily = ArchivoFonts.displayWide,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp,
+                        lineHeight = 33.sp,
+                        color = tone.onFill,
                     )
-                }
-            } else {
-                items(filteredFiles, key = { it.urlPath }) { file ->
-                    val checked = file.urlPath in completedChecklist
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenFile(file) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorderStroke(),
-                    ) {
+                    Spacer(Modifier.height(10.dp))
+                    val semFormatted = semesterLabelIt(course.semester)
+                    val semText = semFormatted.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
+                    Text(
+                        text = "$cfu CFU, ${yearShortIt(course.yearGroup)}$semText",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.5.sp,
+                        color = tone.onFill.copy(alpha = 0.9f),
+                    )
+
+                    if (studyableFiles.isNotEmpty()) {
+                        Spacer(Modifier.height(24.dp))
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "$studiedCount di ${studyableFiles.size} file studiati",
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = tone.onFill,
+                            )
+                            Text(
+                                text = "${(progressRatio * 100f).roundToInt()}%",
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = tone.onFill,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(tone.onFill.copy(alpha = 0.28f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressRatio.coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(tone.onFill),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        HeroTranslucentButton(
+                            text = "Studia",
+                            icon = Icons.Rounded.Timer,
+                            onFill = tone.onFill,
+                            onClick = { onStartPomodoroForCourse(course.name) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (oralMdFiles.isNotEmpty()) {
+                            HeroTranslucentButton(
+                                text = "Quiz orale",
+                                icon = Icons.Rounded.Quiz,
+                                onFill = tone.onFill,
+                                onClick = { onOpenFlashcards(oralMdFiles.first()) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            HeroTranslucentButton(
+                                text = "Invia file",
+                                icon = Icons.Rounded.Upload,
+                                onFill = tone.onFill,
+                                onClick = { onOpenReportIssue("", "") },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Metadati Propedeuticità + Esame (definizione 2 colonne)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                MetadataRow(label = "Propedeuticità", value = formattedPrereqs)
+                if (course.modalita.isNotBlank()) {
+                    val conciseMode = course.modalita
+                        .replace(Regex("""^L['’]esame si articola in prov[ae]:?\s*""", RegexOption.IGNORE_CASE), "")
+                        .substringBefore(" In caso")
+                        .substringBefore(" Per la")
+                        .trim()
+                        .trimEnd('.')
+                        .replaceFirstChar { it.uppercase() }
+                    MetadataRow(label = "Esame", value = conciseMode)
+                }
+            }
+        }
+
+        // Docenti
+        if (course.profs.isNotEmpty()) {
+            item {
+                UninaSectionHeader(
+                    title = "Docenti",
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+            itemsIndexed(course.profs, key = { _, p -> p.folder.ifBlank { p.display } }) { idx, prof ->
+                val cleanProf = prof.display.replace("Prof.ssa ", "").replace("Prof. ", "").trim()
+                val normProf = ContentHelpers.normalizeForSearch(cleanProf)
+                val tokens = normProf.split(" ").filter { it.length > 2 }
+                val email = profEmailEntries.firstOrNull { (calProf, _) ->
+                    calProf == normProf || (tokens.isNotEmpty() && tokens.all { calProf.contains(it) })
+                }?.second ?: profEmailEntries.firstOrNull { (calProf, _) ->
+                    val last = tokens.lastOrNull().orEmpty()
+                    last.length > 2 && calProf.contains(last)
+                }?.second
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    if (idx > 0) UninaDivider()
+                    Column(modifier = Modifier.padding(vertical = 18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { onToggleChecklist(file.urlPath) },
+                            Text(
+                                text = cleanProf,
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.weight(1f),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = if (prof.fileCount > 0) "${prof.fileCount} file" else "nessun file",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            when {
+                                prof.teamsCode.isNotBlank() -> UninaActionPill(
+                                    text = "Teams ${prof.teamsCode}",
+                                    icon = Icons.Rounded.ContentCopy,
+                                    onClick = {
+                                        SystemIntents.copyToClipboard(
+                                            context,
+                                            "Codice Teams",
+                                            prof.teamsCode,
+                                            "Codice Teams copiato: ${prof.teamsCode}",
+                                        )
+                                    },
+                                )
+                                prof.teamsUrl.startsWith("https://") -> UninaActionPill(
+                                    text = "Apri Teams",
+                                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    onClick = { SystemIntents.openCustomTab(context, prof.teamsUrl) },
+                                )
+                            }
+                            if (!email.isNullOrBlank()) {
+                                UninaActionPill(
+                                    text = "Email",
+                                    icon = Icons.Rounded.Email,
+                                    onClick = { SystemIntents.openEmail(context, email, course.name, cleanProf) },
+                                )
+                            }
+                            UninaActionPill(
+                                text = "Pagina docente",
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                onClick = { SystemIntents.openDocentiUnina(context, cleanProf) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Appelli DIETI
+        val examsWithDates = courseExams.filter { it.dates.isNotEmpty() }.distinctBy { "${it.prof}|${it.dates.map { d -> d.iso }}" }
+        if (examsWithDates.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(14.dp))
+                UninaSectionHeader(
+                    title = "Appelli",
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+            itemsIndexed(examsWithDates, key = { idx, e -> "${e.id}_$idx" }) { idx, entry ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    if (idx > 0) UninaDivider()
+                    Column(modifier = Modifier.padding(vertical = 18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = entry.prof.ifBlank { course.name },
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (entry.channel.isNotBlank()) {
                                 Text(
-                                    "${file.prof} • ${file.cat} • ${ContentHelpers.formatBytes(file.size)}" +
-                                        if (file.urlPath in offlinePaths) " • Offline" else "",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = entry.channel,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (file.isMarkdown && file.cat.contains("orale", ignoreCase = true)) {
-                                IconButton(onClick = { onOpenFlashcards(file) }) {
-                                    Icon(Icons.Rounded.Quiz, "Apri come Flashcard", tint = MaterialTheme.colorScheme.primary)
-                                }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            entry.dates.forEach { d ->
+                                UninaActionPill(
+                                    text = formatIsoDayMonthShort(d.iso),
+                                    icon = Icons.Rounded.EventAvailable,
+                                    onClick = { SystemIntents.exportExamToCalendar(context, entry, d) },
+                                )
                             }
                         }
                     }
                 }
             }
         }
+
+        // Materiali
+        item {
+            Spacer(Modifier.height(14.dp))
+            UninaSectionHeader(
+                title = "Materiali",
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
+
+        if (files.isEmpty()) {
+            item {
+                UninaEmptyState(
+                    icon = Icons.Rounded.Folder,
+                    title = "Ancora nessun materiale",
+                    subtitle = "Hai appunti o tracce di questo corso? Inviali e li troveranno tutti.",
+                    actions = {
+                        UninaPillButton(
+                            text = "Invia un file",
+                            icon = Icons.Rounded.Upload,
+                            primary = true,
+                            onClick = { onOpenReportIssue("", "") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                )
+            }
+        } else {
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(categoriesWithCount) { (cat, count) ->
+                        val lbl = if (cat == "Tutti") "Tutti" else "${categoryDisplayIt(cat)} $count"
+                        UninaFilterChip(
+                            label = lbl,
+                            selected = selectedCat == cat,
+                            onClick = { selectedCat = cat },
+                        )
+                    }
+                }
+            }
+            itemsIndexed(filteredFiles, key = { _, f -> f.urlPath }) { idx, f ->
+                val done = f.urlPath in completedChecklist
+                val isOffline = f.urlPath in offlinePaths
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    if (idx > 0) UninaDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenFile(f) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        UninaCheckbox(
+                            checked = done,
+                            onToggle = { onToggleChecklist(f.urlPath) },
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = cleanDisplayFileName(f.name),
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val meta = listOfNotNull(
+                                categoryDisplayIt(f.cat),
+                                if (f.size > 0) ContentHelpers.formatBytes(f.size) else null,
+                                if (isOffline) "offline" else null,
+                            ).joinToString(", ")
+                            Text(
+                                text = meta,
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetadataRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Text(
+            text = label,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(120.dp),
+        )
+        Text(
+            text = value,
+            fontFamily = ArchivoFonts.body,
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

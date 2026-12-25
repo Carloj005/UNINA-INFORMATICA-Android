@@ -80,6 +80,7 @@ sealed interface OverlayRoute {
     data class CourseDetail(val course: CourseDto) : OverlayRoute
     data class FileViewer(val file: CatalogFile, val initialPage: Int? = null) : OverlayRoute
     data class Career(val initialTab: Int = 0) : OverlayRoute
+    data class ExamPath(val course: CourseDto) : OverlayRoute
     data class Maps(val initialQuery: String = "") : OverlayRoute
     data class Flashcards(val file: CatalogFile) : OverlayRoute
     data object Pomodoro : OverlayRoute

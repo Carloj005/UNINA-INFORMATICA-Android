@@ -1,10 +1,10 @@
 package it.unina.informatica.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,33 +15,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.local.ReadingProgressEntity
 import it.unina.informatica.app.data.model.AppReleasePayload
@@ -49,19 +50,31 @@ import it.unina.informatica.app.data.model.CalendarPayload
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CatalogPayload
 import it.unina.informatica.app.data.model.DietiStatusPayload
+import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.ApkDownloadState
-import it.unina.informatica.app.ui.components.BetaBadge
-import it.unina.informatica.app.ui.components.EmptyStateCard
-import it.unina.informatica.app.ui.components.InfoBadge
-import it.unina.informatica.app.ui.components.SectionHeader
-import it.unina.informatica.app.ui.components.StatusPill
-import it.unina.informatica.app.ui.components.TimeSlotBadge
-import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.ExamUpcomingRow
+import it.unina.informatica.app.ui.components.HeroLessonBlock
+import it.unina.informatica.app.ui.components.TimelineBreakRow
+import it.unina.informatica.app.ui.components.TimelineLessonRow
+import it.unina.informatica.app.ui.components.UninaDivider
+import it.unina.informatica.app.ui.components.UninaPillButton
+import it.unina.informatica.app.ui.components.UninaSectionHeader
+import it.unina.informatica.app.ui.components.UninaTextLink
+import it.unina.informatica.app.ui.components.UninaTopBar
+import it.unina.informatica.app.ui.components.cleanDisplayFileName
+import it.unina.informatica.app.ui.components.formatDurationItalian
+import it.unina.informatica.app.ui.components.monthFullIt
+import it.unina.informatica.app.ui.components.parseClockMinutes
+import it.unina.informatica.app.ui.components.statusColorFor
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.LocalDesignColors
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.LocalTime
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     profile: UserProfile,
@@ -77,17 +90,60 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenCourse: (String) -> Unit,
     onOpenFile: (CatalogFile, Int?) -> Unit,
-    onOpenAgenda: () -> Unit,
+    onOpenAgendaExams: () -> Unit,
+    onOpenAgendaSchedule: () -> Unit,
+    onOpenRoomOnMap: (String) -> Unit,
     onOpenStatus: () -> Unit,
     onInstallUpdate: () -> Unit,
     onOpenBetaFeedback: () -> Unit,
-    onDismissBetaBanner: () -> Unit,
 ) {
-    val todayNum = remember { ContentHelpers.todayDayNumber() }
-    val todayLessons = remember(schedule, profile.year, profile.channel, todayNum) {
-        schedule.entries
-            .filter { it.year == profile.year && it.channel.equals(profile.channel, ignoreCase = true) && it.dayOfWeek == todayNum }
-            .sortedBy { it.startTime }
+    val todayDate = remember { LocalDate.now() }
+    val todayNum = remember(todayDate) { ContentHelpers.todayDayNumber(todayDate) }
+    val todayHeadline = remember(todayDate, todayNum) {
+        "${ContentHelpers.dayOfWeekItalian(todayNum)} ${todayDate.dayOfMonth} ${monthFullIt(todayDate.monthValue)}"
+    }
+
+    // Orologio reattivo ogni 30 secondi per progress bar e countdown lezione in corso
+    var nowMinutes by remember {
+        mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute })
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            val t = LocalTime.now()
+            nowMinutes = t.hour * 60 + t.minute
+        }
+    }
+
+    val userSchedule = remember(schedule, profile.year, profile.channel) {
+        schedule.entries.filter {
+            it.year == profile.year && it.channel.equals(profile.channel, ignoreCase = true)
+        }
+    }
+    val todayLessons = remember(userSchedule, todayNum) {
+        userSchedule
+            .filter { it.dayOfWeek == todayNum }
+            .sortedBy { parseClockMinutes(it.startTime) }
+    }
+
+    // Indice della lezione corrente o prossima di oggi (-1 se oggi non c'è più nulla)
+    val activeIdx = remember(todayLessons, nowMinutes) {
+        todayLessons.indexOfFirst { nowMinutes < parseClockMinutes(it.endTime) }
+    }
+
+    // Prossima lezione del primo giorno feriale utile se oggi è libero o già terminato
+    val nextDayFallback: Pair<String, ScheduleEntryDto>? = remember(userSchedule, todayNum) {
+        for (offset in 1..7) {
+            val candDay = ((todayNum - 1 + offset) % 7) + 1
+            val first = userSchedule
+                .filter { it.dayOfWeek == candDay }
+                .minByOrNull { parseClockMinutes(it.startTime) }
+            if (first != null) {
+                val label = if (offset == 1) "Domani, la prima lezione" else "${ContentHelpers.dayOfWeekItalian(candDay)}, la prima lezione"
+                return@remember label to first
+            }
+        }
+        null
     }
 
     val nextExams = remember(calendar, profile.year, profile.channel, profile.pinnedCourses, profile.savedExamIds) {
@@ -112,340 +168,324 @@ fun HomeScreen(
             }
             .sortedBy { it.third }
             .distinctBy { (entry, d, _) -> "${entry.repoCourse.ifBlank { entry.course }.lowercase()}|${d.iso}" }
-            .take(5)
+            .take(4)
     }
 
     val filesByPath = remember(allFiles) { allFiles.associateBy { it.urlPath } }
     val continueReading = remember(readingProgress, filesByPath) {
-        readingProgress.mapNotNull { rp -> filesByPath[rp.urlPath]?.let { rp to it } }.take(4)
+        readingProgress.mapNotNull { rp -> filesByPath[rp.urlPath]?.let { rp to it } }.take(3)
     }
 
     val hasUpdate = ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
-    val fileCountDisplay = allFiles.size.takeIf { it > 0 }
-        ?: catalog.filesCompact.rows.size.takeIf { it > 0 }
-        ?: catalog.stats.totalFiles
+    val dietiDotColor = statusColorFor(dietiStatus.status)
+    val dietiShortLabel = when (dietiStatus.status.lowercase()) {
+        "online" -> "DIETI online"
+        "degraded" -> "DIETI lento"
+        "maintenance" -> "DIETI manutenzione"
+        "down" -> "DIETI offline"
+        else -> "Stato DIETI"
+    }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
     ) {
-        // Header pulito a 2 righe: mai troncato su schermi 360dp
+        // Barra superiore con data odierna + icona Segnala bug + Aggiorna
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            "UNINA Informatica",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            UninaTopBar(
+                title = todayHeadline,
+                actions = {
+                    IconButton(onClick = onOpenBetaFeedback, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.Rounded.BugReport,
+                            contentDescription = "Segnala un bug",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (BuildConfig.IS_BETA) BetaBadge()
                     }
-                    IconButton(onClick = onRefresh, enabled = !isSyncing) {
+                    IconButton(onClick = onRefresh, enabled = !isSyncing, modifier = Modifier.size(48.dp)) {
                         if (isSyncing) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Aggiorna")
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${profile.year}° Anno • ${profile.channel} • $fileCountDisplay file",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    StatusPill(
-                        status = dietiStatus.status,
-                        label = "DIETI: ${dietiStatus.label}",
-                        onClick = onOpenStatus,
-                    )
-                }
-            }
-        }
-
-        // Banner programma Beta tester (chiudibile)
-        if (BuildConfig.IS_BETA && !profile.betaBannerDismissed) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
                             Icon(
-                                Icons.Rounded.BugReport,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Aggiorna",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                "Versione Beta (v${BuildConfig.VERSION_NAME})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Text(
-                            "Stai provando l'anteprima per studenti tester. Se noti errori grafici, crash o hai idee, inviaci una segnalazione!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Button(onClick = onOpenBetaFeedback) {
-                                Text("Segnala bug / Feedback")
-                            }
-                            TextButton(onClick = onDismissBetaBanner) {
-                                Text("Nascondi")
-                            }
                         }
                     }
+                },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${profile.year}° anno, ${profile.channel}",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenStatus)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dietiDotColor),
+                    )
+                    Text(
+                        text = dietiShortLabel,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
 
-        // Banner aggiornamento APK in-app
+        // Banner aggiornamento APK (solo quando disponibile una versione più recente)
         if (hasUpdate) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 18.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(LocalDesignColors.current.tile)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "Nuova versione ${appRelease.versionName} disponibile!",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        if (apkDownload.downloading) {
-                            LinearProgressIndicator(
-                                progress = { apkDownload.progressPct / 100f },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text("Download APK: ${apkDownload.progressPct}%", style = MaterialTheme.typography.labelSmall)
-                        } else {
-                            apkDownload.error?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                            }
-                            Button(onClick = onInstallUpdate) {
-                                Text("Scarica e aggiorna (${ContentHelpers.formatBytes(appRelease.apkSize)})")
-                            }
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "Nuova versione ${appRelease.tagName}",
+                            fontFamily = ArchivoFonts.displayWide,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                        )
+                    }
+                    if (apkDownload.downloading) {
+                        LinearProgressIndicator(
+                            progress = { apkDownload.progressPct / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Scaricamento ${apkDownload.progressPct}%...",
+                            fontSize = 13.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        UninaPillButton(
+                            text = "Aggiorna ora",
+                            primary = true,
+                            onClick = onInstallUpdate,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    apkDownload.error?.let {
+                        Text(it, color = LocalDesignColors.current.err, fontSize = 13.5.sp)
                     }
                 }
             }
         }
 
-        // Lezioni di oggi
-        item {
-            SectionHeader(
-                title = "Lezioni di oggi (${ContentHelpers.dayOfWeekItalian(todayNum)})",
-                subtitle = "${profile.year}° Anno • Canale ${profile.channel}",
-                trailing = { TextButton(onClick = onOpenAgenda) { Text("Orario") } },
-            )
-            Spacer(Modifier.height(8.dp))
-            if (todayLessons.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.Schedule,
-                    title = "Nessuna lezione in programma oggi",
-                    subtitle = "Ottimo momento per ripassare slide offline o aprire il timer Pomodoro.",
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    todayLessons.forEach { lesson ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenCourse(lesson.course) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                TimeSlotBadge(startTime = lesson.startTime, endTime = lesson.endTime)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(lesson.course, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "${lesson.professor} • Aula ${lesson.roomId} (${lesson.campus})",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
+        // Timeline live lezioni di oggi
+        if (todayLessons.isNotEmpty() && activeIdx >= 0) {
+            itemsIndexed(todayLessons, key = { idx, l -> "tl_${idx}_${l.course}_${l.startTime}" }) { idx, lesson ->
+                val startMin = parseClockMinutes(lesson.startTime)
+                val endMin = parseClockMinutes(lesson.endTime)
+                val isFinished = nowMinutes >= endMin
+                val isActiveHero = idx == activeIdx
+                val nextLesson = todayLessons.getOrNull(idx + 1)
+                val gapToNext = if (nextLesson != null) parseClockMinutes(nextLesson.startTime) - endMin else 0
+                val showBreak = gapToNext >= 45 && !isFinished
+
+                if (isActiveHero) {
+                    val inProgress = nowMinutes in startMin until endMin
+                    val statusLabel = if (inProgress) {
+                        "Adesso, ancora ${formatDurationItalian(endMin - nowMinutes)}"
+                    } else {
+                        "Comincia tra ${formatDurationItalian(startMin - nowMinutes)}"
                     }
+                    val progress = if (inProgress && endMin > startMin) {
+                        (nowMinutes - startMin).toFloat() / (endMin - startMin).toFloat()
+                    } else null
+
+                    HeroLessonBlock(
+                        courseName = lesson.course,
+                        prof = lesson.professor,
+                        roomCode = lesson.roomId,
+                        campus = lesson.campus,
+                        statusLabel = statusLabel,
+                        timeRange = "${lesson.startTime}–${lesson.endTime}",
+                        progressFraction = progress,
+                        onOpenCourse = { onOpenCourse(lesson.course) },
+                        onOpenMap = { onOpenRoomOnMap(lesson.roomId) },
+                        modifier = Modifier.padding(top = if (idx == 0) 0.dp else 10.dp, bottom = 14.dp),
+                    )
+                } else {
+                    val prevIsHero = idx - 1 == activeIdx
+                    val prevGap = if (idx > 0) startMin - parseClockMinutes(todayLessons[idx - 1].endTime) else 0
+                    val nextIsHero = idx + 1 == activeIdx
+                    TimelineLessonRow(
+                        startTime = lesson.startTime,
+                        courseName = lesson.course,
+                        subtitle = lesson.professor,
+                        roomCode = lesson.roomId,
+                        isFinished = isFinished,
+                        showTopRail = idx > 0 && !(prevIsHero && prevGap < 45),
+                        showBottomRail = idx < todayLessons.lastIndex && !(nextIsHero && gapToNext < 45),
+                        onClick = { onOpenCourse(lesson.course) },
+                    )
                 }
+
+                if (showBreak) {
+                    TimelineBreakRow(gapMinutes = gapToNext)
+                }
+            }
+        } else {
+            // Mostra eventuali lezioni già terminate oggi (se erano tutte nel passato) + prossima lezione utile
+            if (todayLessons.isNotEmpty()) {
+                itemsIndexed(todayLessons, key = { idx, l -> "fin_${idx}_${l.course}_${l.startTime}" }) { idx, lesson ->
+                    TimelineLessonRow(
+                        startTime = lesson.startTime,
+                        courseName = lesson.course,
+                        subtitle = lesson.professor,
+                        roomCode = lesson.roomId,
+                        isFinished = true,
+                        showTopRail = idx > 0,
+                        showBottomRail = idx < todayLessons.lastIndex,
+                        onClick = { onOpenCourse(lesson.course) },
+                    )
+                }
+            }
+            nextDayFallback?.let { (label, nextLesson) ->
+                item {
+                    HeroLessonBlock(
+                        courseName = nextLesson.course,
+                        prof = nextLesson.professor,
+                        roomCode = nextLesson.roomId,
+                        campus = nextLesson.campus,
+                        statusLabel = label,
+                        timeRange = "${nextLesson.startTime}–${nextLesson.endTime}",
+                        progressFraction = null,
+                        onOpenCourse = { onOpenCourse(nextLesson.course) },
+                        onOpenMap = { onOpenRoomOnMap(nextLesson.roomId) },
+                        modifier = Modifier.padding(top = if (todayLessons.isNotEmpty()) 12.dp else 0.dp, bottom = 10.dp),
+                    )
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            UninaTextLink(
+                text = "Orario della settimana",
+                onClick = onOpenAgendaSchedule,
+            )
+        }
+
+        // Prossimi appelli
+        item {
+            Spacer(Modifier.height(22.dp))
+            UninaSectionHeader(
+                title = "Prossimi appelli",
+                trailing = {
+                    UninaTextLink(
+                        text = "Tutti",
+                        trailingIcon = null,
+                        onClick = onOpenAgendaExams,
+                    )
+                },
+            )
+        }
+
+        if (nextExams.isEmpty()) {
+            item {
+                Text(
+                    text = "Nessun appello imminente per il canale ${profile.channel}. Tocca Tutti per vedere il calendario completo.",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+        } else {
+            itemsIndexed(nextExams, key = { idx, (e, d, _) -> "${e.id}_${d.iso}_$idx" }) { idx, (entry, date, days) ->
+                ExamUpcomingRow(
+                    isoDate = date.iso,
+                    courseName = entry.course,
+                    prof = entry.prof,
+                    daysUntil = days,
+                    showTopDivider = idx > 0,
+                    onClick = {
+                        val target = entry.repoCourse.ifBlank { entry.course }
+                        if (target.isNotBlank()) onOpenCourse(target) else onOpenAgendaExams()
+                    },
+                )
             }
         }
 
         // Continua a leggere
         if (continueReading.isNotEmpty()) {
             item {
-                SectionHeader(title = "Continua a leggere", subtitle = "Riprendi esattamente dall'ultima pagina")
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(continueReading, key = { it.first.urlPath }) { (rp, file) ->
-                        Card(
-                            modifier = Modifier
-                                .width(230.dp)
-                                .clickable { onOpenFile(file, rp.lastPage) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.AutoStories, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        rp.course,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(rp.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                val pct = if (rp.totalPages > 0) (rp.lastPage + 1).toFloat() / rp.totalPages else 0f
-                                LinearProgressIndicator(progress = { pct.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                                Text(
-                                    "Pag. ${rp.lastPage + 1} di ${rp.totalPages.coerceAtLeast(1)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
+                Spacer(Modifier.height(26.dp))
+                UninaSectionHeader(title = "Continua a leggere")
             }
-        }
-
-        // Prossimi appelli d'esame
-        item {
-            SectionHeader(
-                title = "Prossimi appelli",
-                subtitle = if (profile.savedExamIds.isNotEmpty()) "Appelli salvati & tuoi corsi" else "Filtrati per il tuo canale",
-                trailing = { TextButton(onClick = onOpenAgenda) { Text("Tutti") } },
-            )
-            Spacer(Modifier.height(8.dp))
-            if (nextExams.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.CalendarMonth,
-                    title = "Nessun appello imminente",
-                    subtitle = "Salva i tuoi appelli nella scheda Agenda per ricevere promemoria automatici.",
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    nextExams.forEach { (entry, date, days) ->
-                        val countdown = when (days) {
-                            0L -> "OGGI"
-                            1L -> "Domani"
-                            else -> "Tra $days giorni"
+            itemsIndexed(continueReading, key = { _, (rp, _) -> rp.urlPath }) { idx, (rp, file) ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (idx > 0) UninaDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenFile(file, rp.lastPage) }
+                            .padding(vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.AutoStories,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = file.course.ifBlank { cleanDisplayFileName(file.name) },
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${cleanDisplayFileName(file.name)}, pagina ${rp.lastPage + 1}",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        val chanSuffix = if (entry.channel.isNotBlank()) " (${entry.channel})" else ""
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenAgenda() },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(entry.course, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "${date.display} • ${entry.prof}$chanSuffix",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                InfoBadge(
-                                    text = countdown,
-                                    containerColor = if (days <= 7) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = if (days <= 7) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Ultimi materiali aggiunti
-        if (catalog.recentUpdates.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Ultimi materiali caricati", subtitle = "Aggiornati dal repository UNINA-INFORMATICA")
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    catalog.recentUpdates.take(6).forEach { u ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenCourse(u.course) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(Icons.Rounded.NewReleases, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(u.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "${u.course} • ${u.prof} • ${u.date}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                InfoBadge(text = u.cat)
-                            }
-                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

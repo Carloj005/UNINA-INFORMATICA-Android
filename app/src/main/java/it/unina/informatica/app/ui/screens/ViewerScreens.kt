@@ -16,42 +16,41 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
-import androidx.compose.material.icons.rounded.Brightness4
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +86,21 @@ import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.ZipEntryPreview
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.UninaRepository
+import it.unina.informatica.app.ui.components.StatusBarLightIconsEffect
 import it.unina.informatica.app.ui.components.SystemIntents
+import it.unina.informatica.app.ui.components.UninaActionPill
+import it.unina.informatica.app.ui.components.UninaDivider
+import it.unina.informatica.app.ui.components.UninaEmptyState
+import it.unina.informatica.app.ui.components.UninaFileIconTile
+import it.unina.informatica.app.ui.components.UninaPillButton
+import it.unina.informatica.app.ui.components.UninaSubBar
+import it.unina.informatica.app.ui.components.cleanDisplayFileName
+import it.unina.informatica.app.ui.components.fileIconFor
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.DarkCanvasBg
+import it.unina.informatica.app.ui.theme.DarkCanvasTile
+import it.unina.informatica.app.ui.theme.LocalDesignColors
+import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -95,7 +110,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileViewerScreen(
     file: CatalogFile,
@@ -109,17 +123,27 @@ fun FileViewerScreen(
     val context = LocalContext.current
     var localFile by remember(file.urlPath) { mutableStateOf<File?>(null) }
     var downloadProgress by remember(file.urlPath) { mutableFloatStateOf(0f) }
+    var downloadedBytes by remember(file.urlPath) { mutableStateOf(0L) }
+    var totalBytes by remember(file.urlPath) { mutableStateOf(file.size) }
     var errorMsg by remember(file.urlPath) { mutableStateOf<String?>(null) }
+    var retryKey by remember(file.urlPath) { mutableIntStateOf(0) }
     var counterpart by remember(file.urlPath) { mutableStateOf<CatalogFile?>(null) }
+    var codeTextToCopy by remember(file.urlPath) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(file.urlPath) {
+    LaunchedEffect(file.urlPath, retryKey) {
         errorMsg = null
         localFile = null
+        downloadProgress = 0f
+        downloadedBytes = 0L
         runCatching {
             val siblings = repo.getCourseFilesSync(file.course)
             counterpart = ContentHelpers.findLanguageCounterpart(file, siblings)
             repo.ensureFileOffline(file) { done, total ->
-                if (total > 0) downloadProgress = (done.toFloat() / total).coerceIn(0f, 1f)
+                downloadedBytes = done
+                if (total > 0) {
+                    totalBytes = total
+                    downloadProgress = (done.toFloat() / total).coerceIn(0f, 1f)
+                }
             }
         }.onSuccess { downloaded ->
             localFile = downloaded
@@ -128,89 +152,171 @@ fun FileViewerScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                        Text(file.course, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-                actions = {
-                    counterpart?.let { other ->
-                        val isTargetIt = other.urlPath.contains("/italiano/", true)
-                        IconButton(onClick = { onSwitchFile(other) }) {
-                            Icon(Icons.Rounded.Translate, if (isTargetIt) "Versione Italiana" else "Versione Inglese")
-                        }
-                    }
-                    if (file.isPdf) {
-                        IconButton(onClick = { onTogglePdfDarkMode(!pdfDarkMode) }) {
-                            Icon(
-                                Icons.Rounded.Brightness4,
-                                contentDescription = "Dark mode PDF",
-                                tint = if (pdfDarkMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            SystemIntents.shareText(
-                                context,
-                                file.name,
-                                "${file.name} (${file.course})\n${file.webPortalShareUrl}"
-                            )
-                        }
-                    ) {
-                        Icon(Icons.Rounded.Share, "Condividi")
-                    }
-                    IconButton(onClick = { SystemIntents.openCustomTab(context, file.githubBlobUrl) }) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Apri su GitHub")
-                    }
-                },
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            when {
-                errorMsg != null -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("Impossibile aprire il file", style = MaterialTheme.typography.titleMedium)
-                        Text(errorMsg.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        AssistChip(
-                            onClick = { SystemIntents.openCustomTab(context, file.rawDownloadUrl) },
-                            label = { Text("Apri nel browser") },
+    val useDarkCanvas = localFile != null && (file.isImage || (file.isPdf && pdfDarkMode))
+    if (useDarkCanvas) {
+        StatusBarLightIconsEffect(lightIcons = true)
+    }
+    val screenBg = if (useDarkCanvas) DarkCanvasBg else MaterialTheme.colorScheme.background
+    val barTitleColor = if (useDarkCanvas) Color(0xFFF1F5F9) else MaterialTheme.colorScheme.onBackground
+    val barSubColor = if (useDarkCanvas) Color(0xFFA3B3C9) else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(screenBg)
+            .statusBarsPadding(),
+    ) {
+        UninaSubBar(
+            title = cleanDisplayFileName(file.name),
+            subtitle = file.course.takeIf { it.isNotBlank() },
+            onBack = onBack,
+            contentColor = barTitleColor,
+            subtitleColor = barSubColor,
+            actions = {
+                counterpart?.let { other ->
+                    val isTargetIt = other.urlPath.contains("/italiano/", true)
+                    IconButton(onClick = { onSwitchFile(other) }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            Icons.Rounded.Translate,
+                            contentDescription = if (isTargetIt) "Versione Italiana" else "Versione Inglese",
+                            tint = barSubColor,
                         )
                     }
                 }
-                localFile == null -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                if (file.isPdf && localFile != null) {
+                    IconButton(onClick = { onTogglePdfDarkMode(!pdfDarkMode) }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            Icons.Rounded.DarkMode,
+                            contentDescription = "Pagina scura",
+                            tint = if (pdfDarkMode) Color(0xFF60A5FA) else barSubColor,
+                        )
+                    }
+                }
+                if (file.isCodeOrText && !codeTextToCopy.isNullOrBlank()) {
+                    IconButton(
+                        onClick = {
+                            SystemIntents.copyToClipboard(context, file.name, codeTextToCopy.orEmpty(), "Testo copiato")
+                        },
+                        modifier = Modifier.size(44.dp),
                     ) {
-                        CircularProgressIndicator()
-                        Text("Download sicuro in cache offline...", style = MaterialTheme.typography.bodyMedium)
-                        if (downloadProgress > 0f) {
-                            LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth(0.7f))
+                        Icon(Icons.Rounded.ContentCopy, "Copia il testo", tint = barSubColor)
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        SystemIntents.shareText(
+                            context,
+                            file.name,
+                            "${file.name} (${file.course})\n${file.webPortalShareUrl}"
+                        )
+                    },
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(Icons.Rounded.Share, "Condividi", tint = barSubColor)
+                }
+            },
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            when {
+                errorMsg != null -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.CloudOff,
+                            title = "Non riesco ad aprire il file",
+                            subtitle = "Controlla la connessione e riprova. Se non basta, aprilo nel browser.",
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                UninaPillButton(
+                                    text = "Riprova",
+                                    icon = Icons.Rounded.Refresh,
+                                    primary = true,
+                                    onClick = { retryKey++ },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                UninaPillButton(
+                                    text = "Apri nel browser",
+                                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    onClick = { SystemIntents.openCustomTab(context, file.rawDownloadUrl) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
+
+                localFile == null -> {
+                    // Stato download pulito (Michela `scarica`)
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 36.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(48.dp),
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            Text(
+                                text = "Sto scaricando il file",
+                                fontFamily = ArchivoFonts.displayWide,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            val sizeLine = if (totalBytes > 0L && downloadedBytes > 0L) {
+                                "${ContentHelpers.formatBytes(downloadedBytes)} di ${ContentHelpers.formatBytes(totalBytes)}"
+                            } else if (totalBytes > 0L) {
+                                ContentHelpers.formatBytes(totalBytes)
+                            } else {
+                                "Preparazione..."
+                            }
+                            Text(
+                                text = sizeLine,
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 15.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                            Spacer(Modifier.height(24.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(if (downloadProgress > 0f) downloadProgress.coerceIn(0.06f, 1f) else 0.25f)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
+                            Spacer(Modifier.height(24.dp))
+                            Text(
+                                text = "Poi resta sul telefono, anche senza rete.",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 file.isPdf -> {
                     NativePdfViewer(
                         file = file,
@@ -224,28 +330,38 @@ fun FileViewerScreen(
                         },
                     )
                 }
+
                 file.isZip -> {
                     InAppZipExplorer(zipFile = localFile!!)
                 }
+
                 file.isImage -> {
                     ZoomableLocalImage(localFile = localFile!!)
                 }
+
                 file.isCodeOrText -> {
-                    CodeAndMarkdownViewer(textFile = localFile!!, ext = file.ext)
+                    CodeAndMarkdownViewer(
+                        textFile = localFile!!,
+                        ext = file.ext,
+                        onLoadedText = { codeTextToCopy = it },
+                    )
                 }
+
                 else -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("File salvato offline (${ContentHelpers.formatBytes(localFile!!.length())})")
-                        AssistChip(
-                            onClick = { SystemIntents.openCustomTab(context, file.githubBlobUrl) },
-                            label = { Text("Apri su GitHub") },
-                        )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        UninaEmptyState(
+                            icon = fileIconFor(file.ext),
+                            title = "File salvato offline",
+                            subtitle = "Dimensione: ${ContentHelpers.formatBytes(localFile!!.length())}. Aprilo nel browser o su GitHub.",
+                        ) {
+                            UninaPillButton(
+                                text = "Apri su GitHub",
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                primary = true,
+                                onClick = { SystemIntents.openCustomTab(context, file.githubBlobUrl) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }
@@ -263,6 +379,7 @@ private fun NativePdfViewer(
     onSwitchFile: (CatalogFile) -> Unit,
     onPageChanged: suspend (page: Int, total: Int) -> Unit,
 ) {
+    val ext = LocalDesignColors.current
     var renderer by remember(pdfFile.absolutePath) { mutableStateOf<PdfRenderer?>(null) }
     var pfd by remember(pdfFile.absolutePath) { mutableStateOf<ParcelFileDescriptor?>(null) }
     var pageCount by remember(pdfFile.absolutePath) { mutableIntStateOf(0) }
@@ -292,8 +409,7 @@ private fun NativePdfViewer(
             val d = pfd
             renderer = null
             pfd = null
-            // Chiude in sicurezza senza conflitto con eventuali render attivi
-            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO).launch {
                 pdfMutex.withLock {
                     runCatching { r?.close() }
                     runCatching { d?.close() }
@@ -330,7 +446,6 @@ private fun NativePdfViewer(
         }
     }
 
-    // Inversione morbida ad alto contrasto per studiare slide bianche di sera
     val smartDarkFilter = remember(darkInvert) {
         if (!darkInvert) null
         else ColorFilter.colorMatrix(
@@ -359,24 +474,33 @@ private fun NativePdfViewer(
         }
     }
 
+    val canvasBg = if (darkInvert) DarkCanvasTile else ext.tile
+    val barBg = if (darkInvert) DarkCanvasBg else MaterialTheme.colorScheme.background
+    val barFg = if (darkInvert) Color(0xFFF1F5F9) else MaterialTheme.colorScheme.onBackground
+    val barAccent = if (darkInvert) Color(0xFF60A5FA) else MaterialTheme.colorScheme.primary
+
     Column(modifier = Modifier.fillMaxSize()) {
         counterpart?.let { other ->
             val isTargetIt = other.urlPath.contains("/italiano/", true)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .background(barBg)
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (isTargetIt) "Disponibile traduzione italiana Marp" else "Disponibile versione originale inglese",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = if (isTargetIt) "Disponibile versione italiana" else "Disponibile versione inglese",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
+                    color = if (darkInvert) Color(0xFFA3B3C9) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
-                AssistChip(
+                UninaActionPill(
+                    text = if (isTargetIt) "Passa a IT" else "Passa a EN",
+                    icon = Icons.Rounded.Translate,
                     onClick = { onSwitchFile(other) },
-                    label = { Text(if (isTargetIt) "Passa a IT" else "Passa a EN") },
                 )
             }
         }
@@ -385,7 +509,7 @@ private fun NativePdfViewer(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(if (darkInvert) Color(0xFF12151C) else MaterialTheme.colorScheme.surfaceVariant)
+                .background(canvasBg)
                 .transformable(transformState)
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -404,16 +528,16 @@ private fun NativePdfViewer(
             val bmp = pageBitmap
             when {
                 renderError != null -> {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    UninaEmptyState(
+                        icon = Icons.Rounded.CloudOff,
+                        title = "Non riesco a renderizzare il PDF",
+                        subtitle = renderError.orEmpty(),
                     ) {
-                        Text("Impossibile renderizzare il PDF", style = MaterialTheme.typography.titleMedium)
-                        Text(renderError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        AssistChip(
+                        UninaPillButton(
+                            text = "Apri nel browser",
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            primary = true,
                             onClick = { SystemIntents.openCustomTab(context, file.rawDownloadUrl) },
-                            label = { Text("Apri nel browser") },
                         )
                     }
                 }
@@ -425,7 +549,7 @@ private fun NativePdfViewer(
                         colorFilter = smartDarkFilter,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(8.dp)
+                            .padding(12.dp)
                             .graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale
@@ -435,23 +559,28 @@ private fun NativePdfViewer(
                     )
                 }
                 else -> {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = barAccent)
                 }
             }
         }
 
-        // Controlli pagina & zoom
+        // Controlli pagina & zoom puliti (.ctl)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .background(barBg)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
         ) {
             if (pageCount > 1) {
                 Slider(
                     value = currentPage.toFloat(),
                     onValueChange = { currentPage = it.roundToInt().coerceIn(0, pageCount - 1) },
                     valueRange = 0f..(pageCount - 1).toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = barAccent,
+                        activeTrackColor = barAccent,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -462,23 +591,42 @@ private fun NativePdfViewer(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { if (currentPage > 0) currentPage-- }, enabled = currentPage > 0) {
-                        Icon(Icons.AutoMirrored.Rounded.NavigateBefore, "Pagina precedente")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.NavigateBefore,
+                            "Pagina precedente",
+                            tint = barFg.copy(alpha = if (currentPage > 0) 1f else 0.35f),
+                        )
                     }
                     Text(
-                        "${currentPage + 1} / ${pageCount.coerceAtLeast(1)}",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "${currentPage + 1} di ${pageCount.coerceAtLeast(1)}",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = barFg,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                     IconButton(onClick = { if (currentPage < pageCount - 1) currentPage++ }, enabled = currentPage < pageCount - 1) {
-                        Icon(Icons.AutoMirrored.Rounded.NavigateNext, "Pagina successiva")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.NavigateNext,
+                            "Pagina successiva",
+                            tint = barFg.copy(alpha = if (currentPage < pageCount - 1) 1f else 0.35f),
+                        )
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { scale = (scale - 0.5f).coerceAtLeast(1f); if (scale == 1f) offset = Offset.Zero }) {
-                        Icon(Icons.Rounded.ZoomOut, "Riduci zoom")
+                        Icon(Icons.Rounded.ZoomOut, "Riduci", tint = barFg)
                     }
-                    Text("${(scale * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        text = "${(scale * 100).toInt()}%",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        color = barFg,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
                     IconButton(onClick = { scale = (scale + 0.5f).coerceAtMost(4f) }) {
-                        Icon(Icons.Rounded.ZoomIn, "Aumenta zoom")
+                        Icon(Icons.Rounded.ZoomIn, "Ingrandisci", tint = barFg)
                     }
                 }
             }
@@ -487,59 +635,73 @@ private fun NativePdfViewer(
 }
 
 @Composable
-private fun CodeAndMarkdownViewer(textFile: File, ext: String) {
-    val context = LocalContext.current
+private fun CodeAndMarkdownViewer(
+    textFile: File,
+    ext: String,
+    onLoadedText: (String) -> Unit,
+) {
     var rawText by remember(textFile.absolutePath) { mutableStateOf("") }
     LaunchedEffect(textFile.absolutePath) {
-        rawText = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             val bytes = textFile.readBytes()
             val max = 300 * 1024
             String(if (bytes.size > max) bytes.copyOf(max) else bytes, Charsets.UTF_8)
         }
+        rawText = loaded
+        onLoadedText(loaded)
     }
 
-    val isDark = MaterialTheme.colorScheme.background.red < 0.3f
+    val isDark = LocalIsDarkTheme.current
     val highlighted = remember(rawText, ext, isDark) {
         highlightSourceCode(rawText, ext, isDark)
     }
+    val langLabel = when (ext.lowercase()) {
+        ".java" -> "Java"
+        ".c", ".h" -> "C"
+        ".cpp", ".hpp" -> "C++"
+        ".py" -> "Python"
+        ".js" -> "JavaScript"
+        ".ts" -> "TypeScript"
+        ".md" -> "Markdown"
+        ".sql" -> "SQL"
+        else -> ext.uppercase().trimStart('.').ifBlank { "Testo" }
+    }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${ext.uppercase().trimStart('.')} • ${rawText.lines().size} righe", style = MaterialTheme.typography.labelMedium)
-            AssistChip(
-                onClick = { SystemIntents.copyToClipboard(context, textFile.name, rawText, "Codice copiato") },
-                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
-                label = { Text("Copia testo") },
-            )
-        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
+    ) {
+        Text(
+            text = "$langLabel, ${rawText.lines().size} righe, ${ContentHelpers.formatBytes(textFile.length())}",
+            fontFamily = ArchivoFonts.body,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .horizontalScroll(rememberScrollState())
-                .padding(14.dp),
+                .then(if (ext == ".md") Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                .padding(bottom = 32.dp),
         ) {
             Text(
                 text = highlighted,
-                fontFamily = if (ext == ".md") FontFamily.Default else FontFamily.Monospace,
-                fontSize = if (ext == ".md") 14.sp else 12.5.sp,
-                lineHeight = if (ext == ".md") 21.sp else 18.sp,
+                fontFamily = if (ext == ".md") ArchivoFonts.body else FontFamily.Monospace,
+                fontSize = if (ext == ".md") 15.sp else 13.sp,
+                lineHeight = if (ext == ".md") 23.sp else 21.sp,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
     }
 }
 
 private fun highlightSourceCode(code: String, ext: String, dark: Boolean): AnnotatedString {
-    val keywordColor = if (dark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
-    val stringColor = if (dark) Color(0xFF86EFAC) else Color(0xFF15803D)
-    val commentColor = if (dark) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val keywordColor = if (dark) Color(0xFF60A5FA) else Color(0xFF1D4ED8)
+    val stringColor = if (dark) Color(0xFF4ADE80) else Color(0xFF15803D)
+    val commentColor = if (dark) Color(0xFFA3B3C9) else Color(0xFF475569)
     val headingColor = if (dark) Color(0xFF60A5FA) else Color(0xFF0F2C59)
 
     return buildAnnotatedString {
@@ -551,7 +713,7 @@ private fun highlightSourceCode(code: String, ext: String, dark: Boolean): Annot
             return@buildAnnotatedString
         }
         val keywords = Regex(
-            """\b(int|void|char|float|double|long|struct|typedef|return|if|else|for|while|switch|case|break|continue|class|public|private|protected|static|final|import|package|function|const|let|var|async|await|SELECT|FROM|WHERE|JOIN|CREATE|TABLE|defun|lambda|include|define)\b"""
+            """\b(int|void|char|float|double|long|boolean|String|struct|typedef|return|if|else|for|while|switch|case|break|continue|class|public|private|protected|static|final|new|null|true|false|import|package|function|const|let|var|async|await|SELECT|FROM|WHERE|JOIN|CREATE|TABLE|defun|lambda|include|define)\b"""
         )
         keywords.findAll(code).forEach { m ->
             addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
@@ -570,6 +732,7 @@ private fun InAppZipExplorer(zipFile: File) {
     var entries by remember(zipFile.absolutePath) { mutableStateOf<List<ZipEntryPreview>>(emptyList()) }
     var selectedEntry by remember(zipFile.absolutePath) { mutableStateOf<ZipEntryPreview?>(null) }
     var entryText by remember { mutableStateOf("") }
+    val isDark = LocalIsDarkTheme.current
 
     LaunchedEffect(zipFile.absolutePath) {
         entries = withContext(Dispatchers.IO) { ContentHelpers.listZipEntries(zipFile) }
@@ -583,66 +746,103 @@ private fun InAppZipExplorer(zipFile: File) {
     if (selectedEntry != null) {
         val cur = selectedEntry!!
         val ext = cur.path.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".$it" else ".txt" }
-        val isDark = MaterialTheme.colorScheme.background.red < 0.3f
-        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AssistChip(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                UninaActionPill(
+                    text = "Torna allo ZIP",
+                    icon = Icons.AutoMirrored.Rounded.NavigateBefore,
                     onClick = { selectedEntry = null },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(16.dp)) },
-                    label = { Text("Torna allo ZIP") },
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(cur.path, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = cur.path.substringAfterLast('/'),
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
             }
-            Spacer(Modifier.height(10.dp))
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 32.dp),
             ) {
                 Text(
                     text = highlightSourceCode(entryText, ext, isDark),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
             }
         }
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 36.dp),
         ) {
             item {
                 Text(
-                    "Contenuto archivio (${entries.size} elementi) • Sfogliabile senza estrarre",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Lo sfogli senza estrarlo • ${entries.size} elementi",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 10.dp),
                 )
             }
-            items(entries, key = { it.path }) { item ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !item.isDirectory) { selectedEntry = item },
-                ) {
+            itemsIndexed(entries, key = { _, item -> item.path }) { idx, item ->
+                val name = item.path.trimEnd('/').substringAfterLast('/')
+                val folder = item.path.trimEnd('/').substringBeforeLast('/', "")
+                val ext = name.substringAfterLast('.', "").let { if (it.isNotEmpty()) ".$it" else "" }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (idx > 0) UninaDivider()
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !item.isDirectory) { selectedEntry = item }
+                            .padding(vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Icon(
-                            if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Code,
-                            null,
-                            tint = MaterialTheme.colorScheme.primary,
+                        UninaFileIconTile(
+                            icon = if (item.isDirectory) Icons.Rounded.Folder else fileIconFor(ext),
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.path, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (!item.isDirectory) {
-                                Text(ContentHelpers.formatBytes(item.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = name,
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val sub = listOfNotNull(
+                                folder.takeIf { it.isNotBlank() }?.split('/')?.takeLast(2)?.joinToString("/"),
+                                if (!item.isDirectory) ContentHelpers.formatBytes(item.size) else null,
+                            ).joinToString(", ")
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    text = sub,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 13.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -657,27 +857,82 @@ private fun ZoomableLocalImage(localFile: File) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val state = rememberTransformableState { zoomChange, panChange, _ ->
-        scale = (scale * zoomChange).coerceIn(1f, 4f)
-        offset = if (scale > 1.05f) offset + panChange else Offset.Zero
+        val next = (scale * zoomChange).coerceIn(1f, 4f)
+        scale = next
+        offset = if (next > 1.05f) offset + panChange else Offset.Zero
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .transformable(state),
-        contentAlignment = Alignment.Center,
-    ) {
-        AsyncImage(
-            model = localFile,
-            contentDescription = localFile.name,
-            contentScale = ContentScale.Fit,
+
+    Column(modifier = Modifier.fillMaxSize().background(DarkCanvasBg)) {
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = offset.x
-                    translationY = offset.y
+                .weight(1f)
+                .fillMaxWidth()
+                .transformable(state)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (scale > 1.2f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.4f
+                            }
+                        }
+                    )
                 },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = localFile,
+                contentDescription = localFile.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DarkCanvasBg)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Pizzica per ingrandire",
+                fontFamily = ArchivoFonts.body,
+                fontSize = 14.5.sp,
+                color = Color(0xFFA3B3C9),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        scale = (scale - 0.5f).coerceAtLeast(1f)
+                        if (scale == 1f) offset = Offset.Zero
+                    },
+                ) {
+                    Icon(Icons.Rounded.ZoomOut, "Riduci", tint = Color(0xFFF1F5F9))
+                }
+                Text(
+                    text = "${(scale * 100).toInt()}%",
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.5.sp,
+                    color = Color(0xFFF1F5F9),
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+                IconButton(onClick = { scale = (scale + 0.5f).coerceAtMost(4f) }) {
+                    Icon(Icons.Rounded.ZoomIn, "Ingrandisci", tint = Color(0xFFF1F5F9))
+                }
+            }
+        }
     }
 }

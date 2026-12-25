@@ -1,6 +1,7 @@
 package it.unina.informatica.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -13,38 +14,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,24 +49,47 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import it.unina.informatica.app.data.model.CampusDto
+import it.unina.informatica.app.data.model.CampusPlaceDto
 import it.unina.informatica.app.data.model.CampusPlacesPayload
-import it.unina.informatica.app.ui.components.EmptyStateCard
-import it.unina.informatica.app.ui.components.InfoBadge
+import it.unina.informatica.app.ui.components.HeroTranslucentButton
+import it.unina.informatica.app.ui.components.PillSegmentedControl
 import it.unina.informatica.app.ui.components.SystemIntents
-import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.UninaDivider
+import it.unina.informatica.app.ui.components.UninaEmptyState
+import it.unina.informatica.app.ui.components.UninaFileIconTile
+import it.unina.informatica.app.ui.components.UninaFilterChip
+import it.unina.informatica.app.ui.components.UninaSearchPill
+import it.unina.informatica.app.ui.components.UninaSubBar
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.DarkCanvasBg
+import it.unina.informatica.app.ui.theme.LocalDesignColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val MAP_CATEGORIES = listOf(
+    "Tutti" to "Tutti",
+    "Aula" to "Aule",
+    "Laboratorio" to "Laboratori",
+    "Servizi" to "Servizi",
+    "Studio" to "Studio",
+    "Trasporti" to "Trasporti",
+)
+
+private val SHORT_ROOM_REGEX = Regex("""^[A-Z]\d+$""")
+
 @Composable
 fun CampusMapsScreen(
     campusData: CampusPlacesPayload,
@@ -81,32 +97,44 @@ fun CampusMapsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val ext = LocalDesignColors.current
     val campuses = campusData.campuses
 
-    val initialCampusIndex = remember(campuses, campusData.places, initialQuery) {
-        if (initialQuery.isBlank() || campuses.isEmpty()) 0
+    val initialMatch = remember(campusData.places, initialQuery) {
+        val needle = initialQuery.trim()
+        if (needle.isBlank()) null
+        else campusData.places.firstOrNull {
+            it.id.equals(needle, ignoreCase = true) ||
+                it.name.equals(needle, ignoreCase = true) ||
+                it.name.equals("Aula $needle", ignoreCase = true) ||
+                it.name.contains(needle, ignoreCase = true)
+        }
+    }
+
+    val initialCampusIndex = remember(campuses, initialMatch) {
+        if (initialMatch == null || campuses.isEmpty()) 0
         else {
-            val matchedPlace = campusData.places.firstOrNull {
-                it.id.equals(initialQuery, true) || it.name.contains(initialQuery, true)
-            }
             val idx = campuses.indexOfFirst { c ->
-                matchedPlace != null && (c.id.equals(matchedPlace.campus, true) || c.name.contains(matchedPlace.campus, true))
+                c.id.equals(initialMatch.campus, true) || c.name.contains(initialMatch.campus, true)
             }
             if (idx >= 0) idx else 0
         }
     }
 
     var selectedCampusIdx by remember(initialCampusIndex) { mutableIntStateOf(initialCampusIndex) }
-    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
+    var focusedPlace by remember(initialMatch) { mutableStateOf<CampusPlaceDto?>(initialMatch) }
+    var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Tutti") }
     var fullscreenCampus by remember { mutableStateOf<CampusDto?>(null) }
 
     val currentCampus = campuses.getOrNull(selectedCampusIdx)
 
-    val categories = listOf("Tutti", "Aula", "Laboratorio", "Servizi", "Studio", "Trasporti")
-    val filteredPlaces = remember(campusData.places, query, selectedCategory) {
+    val filteredPlaces = remember(campusData.places, currentCampus, focusedPlace, query, selectedCategory) {
         val q = query.trim().lowercase()
         campusData.places.filter { p ->
+            if (focusedPlace != null && p.id == focusedPlace!!.id && q.isBlank()) return@filter false
+            val okCampus = q.isNotBlank() || currentCampus == null ||
+                p.campus.equals(currentCampus.id, true) || currentCampus.name.contains(p.campus, true)
             val okCat = selectedCategory == "Tutti" || p.category.equals(selectedCategory, true)
             val okQ = q.isBlank() ||
                 p.id.lowercase().contains(q) ||
@@ -114,180 +142,262 @@ fun CampusMapsScreen(
                 p.building.lowercase().contains(q) ||
                 p.campus.lowercase().contains(q) ||
                 p.notes.lowercase().contains(q)
-            okCat && okQ
+            okCampus && okCat && okQ
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Mappe & Aule Campus") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-            )
-        }
-    ) { padding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        UninaSubBar(title = "Mappe e aule", onBack = onBack)
+
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 44.dp),
         ) {
             if (campuses.isNotEmpty()) {
                 item {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        campuses.forEachIndexed { idx, c ->
-                            SegmentedButton(
-                                selected = selectedCampusIdx == idx,
-                                onClick = { selectedCampusIdx = idx },
-                                shape = SegmentedButtonDefaults.itemShape(idx, campuses.size),
-                                label = { Text(c.id, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    PillSegmentedControl(
+                        options = campuses.map { c ->
+                            if (c.id.equals("MSA", true)) "Monte Sant'Angelo" else c.id
+                        },
+                        selectedIndex = selectedCampusIdx.coerceIn(0, campuses.lastIndex),
+                        onSelect = { idx ->
+                            selectedCampusIdx = idx
+                            focusedPlace = null
+                        },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+
+            // Hero blu profondo per l'aula/luogo selezionato (.luogo)
+            focusedPlace?.let { p ->
+                item(key = "focused_${p.id}") {
+                    val badgeCode = p.id.replace("Aula ", "", ignoreCase = true).trim()
+                    val codeFont = when {
+                        badgeCode.length <= 2 -> 72.sp
+                        badgeCode.length <= 4 -> 48.sp
+                        else -> 28.sp
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(ext.deep)
+                            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
+                                Text(
+                                    text = p.name,
+                                    fontFamily = ArchivoFonts.displayWide,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 21.sp,
+                                    lineHeight = 26.sp,
+                                    color = Color.White,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = listOf(p.building, p.floor).filter { it.isNotBlank() }.joinToString("\n"),
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 15.sp,
+                                    lineHeight = 21.sp,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                )
+                            }
+                            Text(
+                                text = badgeCode,
+                                fontFamily = ArchivoFonts.ultraCondensedNum,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = codeFont,
+                                lineHeight = codeFont * 0.9f,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        HeroTranslucentButton(
+                            text = "Portami lì",
+                            icon = Icons.Rounded.Directions,
+                            onFill = Color.White,
+                            onClick = {
+                                SystemIntents.openGoogleMaps(context, p.lat, p.lng, "${p.name} - ${p.campus}")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+
+            // Anteprima Mappa 270dp arrotondata 26dp con pulsante fullscreen in basso a destra
+            currentCampus?.let { c ->
+                item(key = "campus_map_${c.id}") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(ext.tile)
+                            .clickable { fullscreenCampus = c },
+                    ) {
+                        AsyncImage(
+                            model = c.mapImageUrl,
+                            contentDescription = "Mappa ${c.name}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp)
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.background)
+                                .clickable { fullscreenCampus = c },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Fullscreen,
+                                contentDescription = "Apri la mappa a schermo intero",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
-                }
-            }
 
-            currentCampus?.let { c ->
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorderStroke(),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { SystemIntents.openGoogleMaps(context, c.lat, c.lng, c.name) }
+                            .padding(vertical = 18.dp),
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(c.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(c.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                AssistChip(
-                                    onClick = { SystemIntents.openGoogleMaps(context, c.lat, c.lng, c.name) },
-                                    leadingIcon = { Icon(Icons.Rounded.Directions, null, Modifier.size(16.dp)) },
-                                    label = { Text("Naviga") },
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(220.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .pointerInput(c.id) {
-                                        detectTapGestures(onTap = { fullscreenCampus = c })
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                AsyncImage(
-                                    model = c.mapImageUrl,
-                                    contentDescription = "Mappa ${c.name}",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "Tocca la mappa per aprirla a schermo intero con zoom",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                AssistChip(
-                                    onClick = { fullscreenCampus = c },
-                                    leadingIcon = { Icon(Icons.Rounded.Fullscreen, null, Modifier.size(16.dp)) },
-                                    label = { Text("Zoom") },
-                                )
-                            }
-                        }
+                        Text(
+                            text = c.name,
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = c.address,
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
 
+            // Barra ricerca + 6 categorie
             item {
-                OutlinedTextField(
+                UninaSearchPill(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            "Cerca aula, edificio, mensa o bus...",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = {
-                        if (query.isNotBlank()) {
-                            IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Clear, "Pulisci") }
-                        }
-                    },
+                    placeholder = "Cerca aula, mensa, bus",
                 )
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(categories) { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat },
-                            label = { Text(cat, maxLines = 1) },
+                Spacer(Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MAP_CATEGORIES) { (key, label) ->
+                        UninaFilterChip(
+                            label = label,
+                            selected = selectedCategory == key,
+                            onClick = { selectedCategory = key },
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
             }
 
             if (filteredPlaces.isEmpty()) {
                 item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.Place,
-                        title = "Nessun luogo trovato",
-                        subtitle = "Prova a cercare un'aula (es. A5, T7, CL-T-2) o rimuovi i filtri.",
+                    UninaEmptyState(
+                        icon = Icons.Rounded.LocationOn,
+                        title = "Nessun luogo qui",
+                        subtitle = "Prova un'altra categoria o l'altro campus.",
                     )
                 }
             } else {
-                items(filteredPlaces, key = { it.id }) { place ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorderStroke(),
-                    ) {
+                itemsIndexed(filteredPlaces, key = { _, p -> p.id }) { idx, place ->
+                    val isShortRoom = SHORT_ROOM_REGEX.matches(place.id)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (idx > 0) UninaDivider()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .clickable {
+                                    focusedPlace = place
+                                    val cIdx = campuses.indexOfFirst {
+                                        it.id.equals(place.campus, true) || it.name.contains(place.campus, true)
+                                    }
+                                    if (cIdx >= 0) selectedCampusIdx = cIdx
+                                }
+                                .padding(vertical = 15.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Icon(Icons.Rounded.Place, null, tint = MaterialTheme.colorScheme.primary)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        place.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    InfoBadge(text = place.campus)
-                                }
-                                Text("${place.building} • ${place.floor}", style = MaterialTheme.typography.bodySmall)
-                                if (place.notes.isNotBlank()) {
-                                    Text(place.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                            if (isShortRoom) {
+                                Text(
+                                    text = place.id,
+                                    fontFamily = ArchivoFonts.condensedNum,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 32.sp,
+                                    lineHeight = 32.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    textAlign = TextAlign.Center,
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                    modifier = Modifier.width(48.dp),
+                                )
+                            } else {
+                                UninaFileIconTile(
+                                    icon = when (place.category.lowercase()) {
+                                        "trasporti" -> Icons.Rounded.Directions
+                                        "servizi" -> Icons.Rounded.Dns
+                                        "studio" -> Icons.Rounded.AutoStories
+                                        "laboratorio" -> Icons.Rounded.Code
+                                        else -> Icons.Rounded.LocationOn
+                                    },
+                                )
                             }
-                            IconButton(onClick = { SystemIntents.openGoogleMaps(context, place.lat, place.lng, "${place.name} - ${place.campus}") }) {
-                                Icon(Icons.Rounded.Directions, "Apri in Google Maps")
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = place.name,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 20.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${place.building}, ${place.floor.lowercase()}",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    SystemIntents.openGoogleMaps(context, place.lat, place.lng, "${place.name} - ${place.campus}")
+                                },
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Directions,
+                                    contentDescription = "Indicazioni per ${place.name}",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -312,7 +422,7 @@ private fun FullscreenMapDialog(
         val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
         scale = nextScale
         offset = if (nextScale > 1.05f) {
-            val maxPan = (nextScale - 1f) * 500f
+            val maxPan = (nextScale - 1f) * 520f
             Offset(
                 (offset.x + panChange.x).coerceIn(-maxPan, maxPan),
                 (offset.y + panChange.y).coerceIn(-maxPan, maxPan),
@@ -328,33 +438,24 @@ private fun FullscreenMapDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
+            color = DarkCanvasBg,
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        campus.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, "Chiudi mappa")
-                    }
-                }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                UninaSubBar(
+                    title = if (campus.id.equals("MSA", true)) "Monte Sant'Angelo" else campus.id,
+                    onBack = onDismiss,
+                    contentColor = Color(0xFFF1F5F9),
+                    subtitleColor = Color(0xFFA3B3C9),
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .transformable(transformState)
                         .pointerInput(Unit) {
                             detectTapGestures(
@@ -387,18 +488,36 @@ private fun FullscreenMapDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .background(DarkCanvasBg)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Doppio tap o pizzica per zoom", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "Pizzica per ingrandire",
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.5.sp,
+                        color = Color(0xFFA3B3C9),
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { scale = (scale - 0.5f).coerceAtLeast(1f); if (scale == 1f) offset = Offset.Zero }) {
-                            Icon(Icons.Rounded.ZoomOut, "Riduci")
+                        IconButton(
+                            onClick = {
+                                scale = (scale - 0.5f).coerceAtLeast(1f)
+                                if (scale == 1f) offset = Offset.Zero
+                            },
+                        ) {
+                            Icon(Icons.Rounded.ZoomOut, "Riduci", tint = Color(0xFFF1F5F9))
                         }
-                        Text("${(scale * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = "${(scale * 100).toInt()}%",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
+                            color = Color(0xFFF1F5F9),
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
                         IconButton(onClick = { scale = (scale + 0.5f).coerceAtMost(4f) }) {
-                            Icon(Icons.Rounded.ZoomIn, "Ingrandisci")
+                            Icon(Icons.Rounded.ZoomIn, "Ingrandisci", tint = Color(0xFFF1F5F9))
                         }
                     }
                 }

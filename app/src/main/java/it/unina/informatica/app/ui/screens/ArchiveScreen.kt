@@ -1,10 +1,9 @@
 package it.unina.informatica.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,30 +15,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,18 +36,44 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import it.unina.informatica.app.data.local.OfflineFileEntity
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.FullTextMatch
 import it.unina.informatica.app.data.repository.ContentHelpers
-import it.unina.informatica.app.ui.components.EmptyStateCard
-import it.unina.informatica.app.ui.components.InfoBadge
-import it.unina.informatica.app.ui.components.SystemIntents
-import it.unina.informatica.app.ui.components.cardBorderStroke
+import it.unina.informatica.app.ui.components.PillSegmentedControl
+import it.unina.informatica.app.ui.components.UninaDivider
+import it.unina.informatica.app.ui.components.UninaEmptyState
+import it.unina.informatica.app.ui.components.UninaFileIconTile
+import it.unina.informatica.app.ui.components.UninaFilterChip
+import it.unina.informatica.app.ui.components.UninaPillButton
+import it.unina.informatica.app.ui.components.UninaSearchPill
+import it.unina.informatica.app.ui.components.UninaTopBar
+import it.unina.informatica.app.ui.components.categoryDisplayIt
+import it.unina.informatica.app.ui.components.cleanDisplayFileName
+import it.unina.informatica.app.ui.components.fileIconFor
+import it.unina.informatica.app.ui.components.pluralIt
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.LocalDesignColors
+import java.text.NumberFormat
+import java.util.Locale
+
+private val ARCHIVE_CATS = listOf(
+    "Tutti" to "Tutti",
+    "slides" to "Slide",
+    "appunti" to "Appunti",
+    "esami/scritto" to "Tracce scritte",
+    "esami/orale" to "Orali",
+    "esercizi" to "Esercizi",
+    "progetti" to "Progetti",
+    "libri" to "Libri",
+)
 
 @Composable
 fun ArchiveScreen(
@@ -71,16 +82,15 @@ fun ArchiveScreen(
     fullTextResults: List<FullTextMatch>,
     offlineFiles: List<OfflineFileEntity>,
     favorites: Set<String>,
-    onSearch: (query: String, fullTextOffline: Boolean) -> Unit,
+    onSearch: (query: String, fullText: Boolean) -> Unit,
     onOpenFile: (CatalogFile, Int?) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onDeleteOffline: (String) -> Unit,
 ) {
-    val context = LocalContext.current
-    var sectionIndex by rememberSaveable { mutableIntStateOf(0) } // 0=Catalogo, 1=Offline, 2=Preferiti
     var query by rememberSaveable { mutableStateOf("") }
     var fullTextMode by rememberSaveable { mutableStateOf(false) }
-    var selectedCategory by rememberSaveable { mutableStateOf("Tutti") }
+    var tabIdx by rememberSaveable { mutableIntStateOf(0) } // 0 = Catalogo, 1 = Offline, 2 = Preferiti
+    var selectedCat by rememberSaveable { mutableStateOf("Tutti") }
     var visibleLimit by rememberSaveable { mutableIntStateOf(80) }
 
     LaunchedEffect(query, fullTextMode) {
@@ -88,262 +98,295 @@ fun ArchiveScreen(
         onSearch(query, fullTextMode)
     }
 
-    val offlinePathSet = remember(offlineFiles) { offlineFiles.map { it.urlPath }.toSet() }
     val filesByPath = remember(allFiles) { allFiles.associateBy { it.urlPath } }
-    val totalOfflineBytes = remember(offlineFiles) { offlineFiles.sumOf { it.sizeBytes } }
-
-    val quickCategories = listOf(
-        "Tutti" to "Tutti",
-        "slides" to "Slides",
-        "appunti" to "Appunti",
-        "esami/scritto" to "Tracce scritte",
-        "esami/orale" to "Orali",
-        "esercizi" to "Esercizi",
-        "progetti" to "Progetti",
-    )
+    val numFmt = remember { NumberFormat.getIntegerInstance(Locale.ITALIAN) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 20.dp),
     ) {
-        Text("Archivio & Libreria Offline", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        UninaTopBar(title = "Archivio")
+        Spacer(Modifier.height(8.dp))
+        UninaSearchPill(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "Cerca file, corsi, docenti",
+        )
+        Spacer(Modifier.height(14.dp))
 
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf("Catalogo", "Offline (${offlineFiles.size})", "Preferiti (${favorites.size})")
-                .forEachIndexed { idx, label ->
-                    SegmentedButton(
-                        selected = sectionIndex == idx,
-                        onClick = { sectionIndex = idx },
-                        shape = SegmentedButtonDefaults.itemShape(idx, 3),
-                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    )
-                }
-        }
-
-        if (sectionIndex == 0) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = {
-                    Text(
-                        if (fullTextMode) "Cerca dentro PDF/MD scaricati..." else "Cerca file, corso o docente...",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    if (query.isNotBlank()) {
-                        IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Clear, "Pulisci") }
-                    }
-                },
+        if (query.isNotBlank()) {
+            // Modalità ricerca (Nomi e corsi / Dentro i PDF)
+            PillSegmentedControl(
+                options = listOf("Nomi e corsi", "Dentro i PDF"),
+                selectedIndex = if (fullTextMode) 1 else 0,
+                onSelect = { fullTextMode = it == 1 },
             )
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = !fullTextMode,
-                        onClick = { fullTextMode = false },
-                        label = { Text("Nomi & corsi (${allFiles.size})") },
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = fullTextMode,
-                        onClick = { fullTextMode = true },
-                        label = { Text("Dentro PDF/MD offline (${offlineFiles.size})") },
-                    )
-                }
-            }
-
-            if (!fullTextMode) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(quickCategories) { (key, label) ->
-                        FilterChip(
-                            selected = selectedCategory == key,
-                            onClick = {
-                                selectedCategory = key
-                                visibleLimit = 80
-                            },
-                            label = { Text(label, maxLines = 1) },
-                        )
-                    }
-                }
-            }
+            Spacer(Modifier.height(14.dp))
 
             if (fullTextMode) {
-                if (query.isBlank()) {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.Search,
-                        title = "Ricerca Full-Text Offline",
-                        subtitle = "Digita un argomento (es. Dijkstra, 3NF, deadlock) per trovare la pagina esatta nei PDF e Markdown salvati sul dispositivo.",
-                    )
-                } else if (fullTextResults.isEmpty()) {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.Description,
-                        title = "Nessuna corrispondenza trovata",
-                        subtitle = "Apri o salva offline più PDF per indicizzarne automaticamente il testo in locale.",
-                    )
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(fullTextResults) { hit ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        val target = filesByPath[hit.urlPath] ?: synthesizeCatalogFile(hit.urlPath, hit.fileName, hit.course, 0L)
-                                        onOpenFile(target, (hit.pageNumber - 1).coerceAtLeast(0))
-                                    },
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = cardBorderStroke(),
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(hit.fileName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        InfoBadge(
-                                            text = "Pag. ${hit.pageNumber}",
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        )
-                                    }
-                                    Text(hit.course, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(hit.snippet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                val baseList = if (query.isBlank()) allFiles else searchResults
-                val filteredList = remember(baseList, selectedCategory) {
-                    if (selectedCategory == "Tutti") baseList
-                    else baseList.filter { it.cat.equals(selectedCategory, ignoreCase = true) }
-                }
-                val shownList = remember(filteredList, visibleLimit) { filteredList.take(visibleLimit) }
-
-                if (filteredList.isEmpty()) {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.Search,
-                        title = "Nessun file trovato",
-                        subtitle = "Prova con una sigla (es. rpd, apsd, tecweb) o rimuovi il filtro categoria.",
+                Text(
+                    text = "${pluralIt(fullTextResults.size, "risultato", "risultati")} nei file salvati sul telefono",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                if (fullTextResults.isEmpty()) {
+                    UninaEmptyState(
+                        icon = Icons.Rounded.SearchOff,
+                        title = "Nessuna corrispondenza nei PDF",
+                        subtitle = if (offlineFiles.isEmpty()) {
+                            "Apri prima almeno un PDF o file Markdown: viene salvato offline e il testo diventa cercabile."
+                        } else {
+                            "Prova con un termine più breve o diverso."
+                        },
                     )
                 } else {
-                    Text(
-                        "${filteredList.size} documenti trovati" +
-                            if (shownList.size < filteredList.size) " • mostrati ${shownList.size}" else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(shownList, key = { it.urlPath }) { file ->
-                            FileListRow(
-                                file = file,
-                                isOffline = file.urlPath in offlinePathSet,
-                                isFavorite = file.urlPath in favorites,
-                                onOpen = { onOpenFile(file, null) },
-                                onToggleFavorite = { onToggleFavorite(file.urlPath) },
-                                onShare = {
-                                    SystemIntents.shareText(
-                                        context,
-                                        file.name,
-                                        "${file.name} (${file.course})\nApri sul portale UNINA Informatica (anche da iOS/PC):\n${file.webPortalShareUrl}"
+                    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                        itemsIndexed(fullTextResults, key = { idx, m -> "${m.urlPath}_${m.pageNumber}_$idx" }) { idx, match ->
+                            FullTextResultRow(
+                                match = match,
+                                query = query,
+                                showTopDivider = idx > 0,
+                                onClick = {
+                                    val target = filesByPath[match.urlPath] ?: CatalogFile(
+                                        urlPath = match.urlPath,
+                                        name = match.fileName,
+                                        ext = "." + match.fileName.substringAfterLast('.', "pdf").lowercase(),
+                                        size = 0L,
+                                        yearGroup = "",
+                                        course = match.course,
+                                        prof = "",
+                                        cat = "",
+                                        subpath = "",
+                                        dateIso = "",
+                                        dateDisplay = "",
                                     )
+                                    onOpenFile(target, match.pageNumber)
                                 },
                             )
                         }
-                        if (shownList.size < filteredList.size) {
-                            item(key = "load_more") {
-                                OutlinedButton(
-                                    onClick = { visibleLimit += 80 },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text("Mostra altri (${(filteredList.size - shownList.size).coerceAtMost(80)} di ${filteredList.size - shownList.size} rimanenti)")
-                                }
-                            }
-                        }
                     }
                 }
-            }
-        } else if (sectionIndex == 1) {
-            Text(
-                "Spazio occupato: ${ContentHelpers.formatBytes(totalOfflineBytes)} • Download selettivo (rispetta quota Git LFS)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (offlineFiles.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.CloudDone,
-                    title = "Nessun file salvato offline",
-                    subtitle = "Ogni PDF, codice o ZIP che apri viene salvato qui in cache persistente e indicizzato per la ricerca full-text.",
-                )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(offlineFiles, key = { it.urlPath }) { off ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val target = filesByPath[off.urlPath]
-                                        ?: synthesizeCatalogFile(off.urlPath, off.fileName, off.course, off.sizeBytes)
-                                    onOpenFile(target, null)
-                                },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(Icons.Rounded.CloudDone, null, tint = MaterialTheme.colorScheme.primary)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(off.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "${off.course} • ${ContentHelpers.formatBytes(off.sizeBytes)}" +
-                                            if (off.fullTextIndexed) " • Testo indicizzato" else "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                IconButton(onClick = { onDeleteOffline(off.urlPath) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, "Rimuovi offline")
-                                }
-                            }
+                Text(
+                    text = "${numFmt.format(searchResults.size)} documenti trovati",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                if (searchResults.isEmpty()) {
+                    UninaEmptyState(
+                        icon = Icons.Rounded.SearchOff,
+                        title = "Nessun documento trovato",
+                        subtitle = "Prova a cercare per sigla corso, argomento o cognome del docente.",
+                    )
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                        itemsIndexed(searchResults.take(visibleLimit), key = { _, f -> f.urlPath }) { idx, f ->
+                            ArchiveFileRow(
+                                file = f,
+                                isFavorite = f.urlPath in favorites,
+                                showTopDivider = idx > 0,
+                                onOpen = { onOpenFile(f, null) },
+                                onToggleFavorite = { onToggleFavorite(f.urlPath) },
+                            )
                         }
                     }
                 }
             }
         } else {
-            val favFiles = remember(favorites, filesByPath) { favorites.mapNotNull { filesByPath[it] } }
-            if (favFiles.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.BookmarkBorder,
-                    title = "Nessun preferito salvato",
-                    subtitle = "Tocca il segnalibro su una slide o traccia d'esame per ritrovarla qui subito.",
-                )
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(favFiles, key = { it.urlPath }) { file ->
-                        FileListRow(
-                            file = file,
-                            isOffline = file.urlPath in offlinePathSet,
-                            isFavorite = true,
-                            onOpen = { onOpenFile(file, null) },
-                            onToggleFavorite = { onToggleFavorite(file.urlPath) },
-                            onShare = {
-                                SystemIntents.shareText(context, file.name, "${file.name}\n${file.webPortalShareUrl}")
-                            },
+            // Modalità sfoglia (Catalogo / Offline / Preferiti)
+            PillSegmentedControl(
+                options = listOf("Catalogo", "Offline", "Preferiti"),
+                selectedIndex = tabIdx,
+                onSelect = {
+                    tabIdx = it
+                    visibleLimit = 80
+                },
+            )
+
+            when (tabIdx) {
+                0 -> {
+                    Spacer(Modifier.height(12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ARCHIVE_CATS) { (catKey, catLabel) ->
+                            UninaFilterChip(
+                                label = catLabel,
+                                selected = selectedCat == catKey,
+                                onClick = {
+                                    selectedCat = catKey
+                                    visibleLimit = 80
+                                },
+                            )
+                        }
+                    }
+                    val list = remember(allFiles, selectedCat) {
+                        if (selectedCat == "Tutti") allFiles
+                        else allFiles.filter { it.cat.equals(selectedCat, ignoreCase = true) }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "${numFmt.format(list.size)} documenti",
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    if (list.isEmpty()) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.SearchOff,
+                            title = "Nessun documento",
+                            subtitle = "Sincronizza dalla schermata Oggi o cambia categoria.",
                         )
+                    } else {
+                        val shown = list.take(visibleLimit)
+                        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                            itemsIndexed(shown, key = { _, f -> f.urlPath }) { idx, f ->
+                                ArchiveFileRow(
+                                    file = f,
+                                    isFavorite = f.urlPath in favorites,
+                                    showTopDivider = idx > 0,
+                                    onOpen = { onOpenFile(f, null) },
+                                    onToggleFavorite = { onToggleFavorite(f.urlPath) },
+                                )
+                            }
+                            if (list.size > visibleLimit) {
+                                item {
+                                    Spacer(Modifier.height(12.dp))
+                                    UninaPillButton(
+                                        text = "Mostra altri (${(list.size - visibleLimit).coerceAtMost(80)})",
+                                        onClick = { visibleLimit += 80 },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    Spacer(Modifier.height(14.dp))
+                    if (offlineFiles.isEmpty()) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.CloudDone,
+                            title = "Nessun file salvato",
+                            subtitle = "I file che apri restano qui e si leggono anche senza rete. Il testo dei PDF diventa cercabile.",
+                        )
+                    } else {
+                        val totalBytes = offlineFiles.sumOf { it.sizeBytes }
+                        Text(
+                            text = "${pluralIt(offlineFiles.size, "file salvato", "file salvati")}, ${ContentHelpers.formatBytes(totalBytes)} occupati",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                            itemsIndexed(offlineFiles, key = { _, off -> off.urlPath }) { idx, off ->
+                                val resolved = filesByPath[off.urlPath] ?: CatalogFile(
+                                    urlPath = off.urlPath,
+                                    name = off.fileName,
+                                    ext = "." + off.fileName.substringAfterLast('.', "").lowercase(),
+                                    size = off.sizeBytes,
+                                    yearGroup = "",
+                                    course = off.course,
+                                    prof = "",
+                                    cat = "",
+                                    subpath = "",
+                                    dateIso = "",
+                                    dateDisplay = "",
+                                )
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (idx > 0) UninaDivider()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenFile(resolved, null) }
+                                            .padding(vertical = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        UninaFileIconTile(icon = fileIconFor(resolved.ext))
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = cleanDisplayFileName(off.fileName),
+                                                fontFamily = ArchivoFonts.body,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 15.5.sp,
+                                                lineHeight = 20.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = listOfNotNull(
+                                                    off.course.takeIf { it.isNotBlank() },
+                                                    ContentHelpers.formatBytes(off.sizeBytes),
+                                                ).joinToString(", "),
+                                                fontFamily = ArchivoFonts.body,
+                                                fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteOffline(off.urlPath) },
+                                            modifier = Modifier.size(44.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Rimuovi dal telefono",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Spacer(Modifier.height(16.dp))
+                                Text(
+                                    text = "I file che apri restano qui e si leggono anche senza rete. Il testo dei PDF diventa cercabile.",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    Spacer(Modifier.height(14.dp))
+                    val favFiles = remember(allFiles, favorites) {
+                        allFiles.filter { it.urlPath in favorites }
+                    }
+                    if (favFiles.isEmpty()) {
+                        UninaEmptyState(
+                            icon = Icons.Rounded.BookmarkBorder,
+                            title = "Nessun preferito",
+                            subtitle = "Tocca il segnalibro su una slide o su una traccia per ritrovarla qui.",
+                        )
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                            itemsIndexed(favFiles, key = { _, f -> f.urlPath }) { idx, f ->
+                                ArchiveFileRow(
+                                    file = f,
+                                    isFavorite = true,
+                                    showTopDivider = idx > 0,
+                                    onOpen = { onOpenFile(f, null) },
+                                    onToggleFavorite = { onToggleFavorite(f.urlPath) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -351,89 +394,133 @@ fun ArchiveScreen(
     }
 }
 
-private fun synthesizeCatalogFile(urlPath: String, fileName: String, course: String, sizeBytes: Long): CatalogFile {
-    val dot = fileName.lastIndexOf('.')
-    val ext = if (dot >= 0) fileName.substring(dot).lowercase() else ""
-    return CatalogFile(
-        urlPath = urlPath,
-        name = fileName,
-        ext = ext,
-        size = sizeBytes,
-        yearGroup = "",
-        course = course,
-        prof = "",
-        cat = "",
-        subpath = "",
-        dateIso = "",
-        dateDisplay = "",
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FileListRow(
+private fun ArchiveFileRow(
     file: CatalogFile,
-    isOffline: Boolean,
     isFavorite: Boolean,
+    showTopDivider: Boolean,
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onShare: () -> Unit,
 ) {
-    val icon = when {
-        file.isPdf -> Icons.Rounded.PictureAsPdf
-        file.isZip -> Icons.Rounded.FolderZip
-        file.isImage -> Icons.Rounded.Image
-        file.isCodeOrText -> Icons.Rounded.Code
-        else -> Icons.Rounded.Description
-    }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = cardBorderStroke(),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showTopDivider) UninaDivider()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .clickable(onClick = onOpen)
+                .padding(vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
+            UninaFileIconTile(icon = fileIconFor(file.ext))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "${file.course} • ${file.prof}",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = cleanDisplayFileName(file.name),
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = listOfNotNull(
+                    file.course.takeIf { it.isNotBlank() } ?: categoryDisplayIt(file.cat).takeIf { it.isNotBlank() },
+                    if (file.size > 0) ContentHelpers.formatBytes(file.size) else null,
+                ).joinToString(", ")
+                Text(
+                    text = meta,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    InfoBadge(text = file.cat)
-                    InfoBadge(text = ContentHelpers.formatBytes(file.size))
-                    if (isOffline) {
-                        InfoBadge(
-                            text = "Offline",
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
             }
-            IconButton(onClick = onToggleFavorite) {
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
                 Icon(
                     if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     contentDescription = "Preferito",
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, contentDescription = "Condividi", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun FullTextResultRow(
+    match: FullTextMatch,
+    query: String,
+    showTopDivider: Boolean,
+    onClick: () -> Unit,
+) {
+    val ext = LocalDesignColors.current
+    val tokens = remember(query) {
+        query.trim().split(Regex("\\s+")).filter { it.length >= 2 }
+    }
+    val highlighted = remember(match.snippet, tokens, ext.highlightBg, ext.onHighlight) {
+        buildAnnotatedString {
+            val raw = match.snippet.replace("[[", "").replace("]]", "")
+            if (tokens.isEmpty()) {
+                append(raw)
+            } else {
+                val pattern = Regex(tokens.joinToString("|") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
+                var cursor = 0
+                for (m in pattern.findAll(raw)) {
+                    if (m.range.first > cursor) append(raw.substring(cursor, m.range.first))
+                    withStyle(SpanStyle(background = ext.highlightBg, color = ext.onHighlight, fontWeight = FontWeight.SemiBold)) {
+                        append(raw.substring(m.range.first, m.range.last + 1))
+                    }
+                    cursor = m.range.last + 1
+                }
+                if (cursor < raw.length) append(raw.substring(cursor))
             }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showTopDivider) UninaDivider()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = cleanDisplayFileName(match.fileName),
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "pag. ${match.pageNumber + 1}",
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+            Text(
+                text = highlighted,
+                fontFamily = ArchivoFonts.body,
+                fontSize = 14.5.sp,
+                lineHeight = 20.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

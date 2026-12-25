@@ -1,25 +1,29 @@
 package it.unina.informatica.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -27,29 +31,22 @@ import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,16 +58,22 @@ import it.unina.informatica.app.data.model.OralFlashcard
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.UninaRepository
 import it.unina.informatica.app.ui.PomodoroState
-import it.unina.informatica.app.ui.components.EmptyStateCard
-import it.unina.informatica.app.ui.components.InfoBadge
-import it.unina.informatica.app.ui.components.cardBorderStroke
-import it.unina.informatica.app.ui.components.pluralIt
-import it.unina.informatica.app.ui.components.statusColorFor
+import it.unina.informatica.app.ui.components.HeroTranslucentButton
+import it.unina.informatica.app.ui.components.UninaDivider
+import it.unina.informatica.app.ui.components.UninaEmptyState
+import it.unina.informatica.app.ui.components.UninaFilterChip
+import it.unina.informatica.app.ui.components.UninaPillButton
+import it.unina.informatica.app.ui.components.UninaSectionHeader
+import it.unina.informatica.app.ui.components.UninaSubBar
+import it.unina.informatica.app.ui.components.formatDurationItalian
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.CoursePalette
+import it.unina.informatica.app.ui.theme.LocalDesignColors
+import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FlashcardsScreen(
     sourceFile: CatalogFile,
@@ -111,42 +114,32 @@ fun FlashcardsScreen(
     val safeIdx = currentIndex.coerceIn(0, (activeDeck.size - 1).coerceAtLeast(0))
     val currentCard = activeDeck.getOrNull(safeIdx)
     val masteredCount = cards.count { masteredMap[it.id] == true }
-    val onlineGreen = statusColorFor("online")
+    val tone = CoursePalette.toneFor(sourceFile.course)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Quiz Orale • ${sourceFile.course}",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-            )
-        }
-    ) { padding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        UninaSubBar(title = "Quiz orale", onBack = onBack)
+
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
         ) {
             if (availableDecks.size > 1) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(availableDecks, key = { it.urlPath }) { deck ->
-                        FilterChip(
+                        UninaFilterChip(
+                            label = CoursePalette.shortName(deck.course),
                             selected = deck.urlPath == sourceFile.urlPath,
                             onClick = { if (deck.urlPath != sourceFile.urlPath) onSelectDeck(deck) },
-                            label = { Text(deck.course, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
                 }
+                Spacer(Modifier.height(16.dp))
             }
 
             when {
@@ -156,136 +149,219 @@ fun FlashcardsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        CircularProgressIndicator()
-                        Spacer(Modifier.height(10.dp))
-                        Text("Generazione flashcard da ${sourceFile.name}...", style = MaterialTheme.typography.bodySmall)
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Preparo le domande di ${CoursePalette.shortName(sourceFile.course)}...",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+
                 errorMsg != null -> {
-                    EmptyStateCard(Icons.Rounded.Quiz, "Errore caricamento", errorMsg.orEmpty())
-                }
-                cards.isEmpty() -> {
-                    EmptyStateCard(
-                        Icons.Rounded.Quiz,
-                        "Nessuna domanda strutturata trovata",
-                        "Apri il file direttamente nel lettore Markdown per consultarlo per esteso.",
+                    UninaEmptyState(
+                        icon = Icons.Rounded.Quiz,
+                        title = "Non riesco a caricare le domande",
+                        subtitle = errorMsg.orEmpty(),
                     )
                 }
+
+                cards.isEmpty() -> {
+                    UninaEmptyState(
+                        icon = Icons.Rounded.Quiz,
+                        title = "Nessuna domanda strutturata trovata",
+                        subtitle = "Apri il file direttamente dal catalogo per leggerlo per esteso.",
+                    )
+                }
+
                 else -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Padronanza: $masteredCount / ${cards.size}", style = MaterialTheme.typography.labelLarge)
-                        FilterChip(
-                            selected = onlyToReview,
-                            onClick = {
-                                onlyToReview = !onlyToReview
-                                currentIndex = 0
-                                showAnswer = false
-                            },
-                            label = { Text("Da ripassare (${cards.size - masteredCount})") },
+                        Text(
+                            text = "$masteredCount domande su ${cards.size} le sai",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        if (masteredCount in 1 until cards.size) {
+                            UninaFilterChip(
+                                label = if (onlyToReview) "Tutte" else "Da ripassare",
+                                selected = onlyToReview,
+                                onClick = {
+                                    onlyToReview = !onlyToReview
+                                    currentIndex = 0
+                                    showAnswer = false
+                                },
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((masteredCount.toFloat() / cards.size.coerceAtLeast(1)).coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.primary),
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { masteredCount.toFloat() / cards.size.coerceAtLeast(1) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+
+                    Spacer(Modifier.height(20.dp))
 
                     if (currentCard == null) {
-                        EmptyStateCard(
-                            Icons.Rounded.Check,
-                            "Tutte le domande completate!",
-                            "Ottimo lavoro! Disattiva il filtro se vuoi ripassarle tutte da capo.",
-                        )
+                        UninaEmptyState(
+                            icon = Icons.Rounded.Check,
+                            title = "Le sai tutte",
+                            subtitle = "Hai completato tutte le domande da ripassare di questo corso.",
+                        ) {
+                            UninaPillButton(
+                                text = "Ripassa tutto da capo",
+                                primary = true,
+                                onClick = {
+                                    onlyToReview = false
+                                    currentIndex = 0
+                                    showAnswer = false
+                                },
+                            )
+                        }
                     } else {
-                        Card(
+                        // Grande card colorata del corso (.dom / .dom.q)
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorderStroke(),
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp)
+                                .clip(RoundedCornerShape(32.dp))
+                                .background(tone.fill)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp, vertical = 26.dp),
+                            verticalArrangement = if (showAnswer) Arrangement.Top else Arrangement.SpaceBetween,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    InfoBadge("Domanda ${safeIdx + 1} di ${activeDeck.size}")
-                                    if (masteredMap[currentCard.id] == true) {
-                                        InfoBadge("La so", onlineGreen.copy(alpha = 0.16f), onlineGreen)
-                                    }
-                                }
                                 Text(
-                                    currentCard.question,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Domanda ${safeIdx + 1} di ${activeDeck.size}",
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = tone.onFill.copy(alpha = 0.9f),
                                 )
-                                if (showAnswer) {
-                                    Card(
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
-                                        modifier = Modifier.fillMaxWidth(),
+                                if (masteredMap[currentCard.id] == true) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(tone.onFill.copy(alpha = 0.16f))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
                                     ) {
+                                        Icon(Icons.Rounded.Check, null, tint = tone.onFill, modifier = Modifier.size(15.dp))
                                         Text(
-                                            currentCard.answer,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.padding(14.dp),
+                                            text = "La so",
+                                            fontFamily = ArchivoFonts.body,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            color = tone.onFill,
                                         )
                                     }
-                                } else {
-                                    Spacer(Modifier.height(24.dp))
-                                    OutlinedButton(
-                                        onClick = { showAnswer = true },
-                                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                                    ) {
-                                        Icon(Icons.Rounded.Visibility, null, Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Mostra risposta")
-                                    }
                                 }
                             }
-                        }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    onMarkCard(currentCard.id, sourceFile.course, false)
-                                    showAnswer = false
-                                    currentIndex = (safeIdx + 1) % activeDeck.size.coerceAtLeast(1)
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text("Da ripassare")
-                            }
-                            Button(
-                                onClick = {
-                                    onMarkCard(currentCard.id, sourceFile.course, true)
-                                    showAnswer = false
-                                    currentIndex = (safeIdx + 1) % activeDeck.size.coerceAtLeast(1)
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text("La so!")
+                            if (showAnswer) {
+                                Spacer(Modifier.height(20.dp))
+                                Text(
+                                    text = currentCard.question,
+                                    fontFamily = ArchivoFonts.displayWide,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 21.sp,
+                                    lineHeight = 27.sp,
+                                    color = tone.onFill,
+                                )
+                                Spacer(Modifier.height(18.dp))
+                                Text(
+                                    text = currentCard.answer,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 24.sp,
+                                    color = tone.onFill.copy(alpha = 0.95f),
+                                )
+                            } else {
+                                Text(
+                                    text = currentCard.question,
+                                    fontFamily = ArchivoFonts.displayWide,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 29.sp,
+                                    lineHeight = 36.sp,
+                                    color = tone.onFill,
+                                    modifier = Modifier.padding(top = 36.dp),
+                                )
                             }
                         }
                     }
                 }
             }
         }
+
+        // Barra azioni sticky in basso (.piede)
+        if (!loading && currentCard != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!showAnswer) {
+                    UninaPillButton(
+                        text = "Mostra la risposta",
+                        icon = Icons.Rounded.Visibility,
+                        primary = true,
+                        onClick = { showAnswer = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    UninaPillButton(
+                        text = "Da ripassare",
+                        onClick = {
+                            onMarkCard(currentCard.id, sourceFile.course, false)
+                            showAnswer = false
+                            currentIndex = (safeIdx + 1) % activeDeck.size.coerceAtLeast(1)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    UninaPillButton(
+                        text = "La so",
+                        primary = true,
+                        onClick = {
+                            onMarkCard(currentCard.id, sourceFile.course, true)
+                            showAnswer = false
+                            currentIndex = (safeIdx + 1) % activeDeck.size.coerceAtLeast(1)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PomodoroScreen(
     state: PomodoroState,
@@ -298,157 +374,264 @@ fun PomodoroScreen(
     onReset: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val isDark = LocalIsDarkTheme.current
+    var showAllCourses by rememberSaveable { mutableStateOf(false) }
+
     val weekCutoff = remember { System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000 }
-    val weeklyMinutes = remember(sessions) {
-        sessions.filter { it.completedAt >= weekCutoff }.sumOf { it.durationMinutes }
+    val weeklySessions = remember(sessions) { sessions.filter { it.completedAt >= weekCutoff } }
+    val weeklyMinutes = remember(weeklySessions) { weeklySessions.sumOf { it.durationMinutes } }
+    val byCourse = remember(weeklySessions) {
+        weeklySessions.groupBy { it.courseName }
+            .mapValues { (_, list) -> list.sumOf { it.durationMinutes } }
+            .entries
+            .sortedByDescending { it.value }
     }
-    val byCourse = remember(sessions) {
-        sessions.groupBy { it.courseName }.mapValues { (_, list) -> list.sumOf { it.durationMinutes } }
-            .entries.sortedByDescending { it.value }
+    val maxCourseMinutes = byCourse.maxOfOrNull { it.value }?.coerceAtLeast(1) ?: 1
+
+    val orderedCourseNames = remember(courses, pinnedCourses, state.courseName) {
+        val base = courses
+            .sortedWith(compareByDescending<CourseDto> { it.name in pinnedCourses }.thenBy { it.name })
+            .map { it.name }
+        val pinned = base.filter { it in pinnedCourses }
+        val result = linkedSetOf<String>()
+        if (state.courseName != "Studio generale") result += state.courseName
+        result.addAll(pinned)
+        result.addAll(base)
+        result += "Studio generale"
+        result.toList()
     }
-    val orderedCourses = remember(courses, pinnedCourses) {
-        courses.sortedWith(compareByDescending<CourseDto> { it.name in pinnedCourses }.thenBy { it.name })
+    val visibleCourseNames = if (showAllCourses || orderedCourseNames.size <= 5) {
+        orderedCourseNames
+    } else {
+        orderedCourseNames.take(5)
     }
 
     val mins = state.remainingSeconds / 60
     val secs = state.remainingSeconds % 60
     val progress = 1f - (state.remainingSeconds.toFloat() / (state.targetMinutes * 60).coerceAtLeast(1))
+    val activeTone = CoursePalette.toneFor(state.courseName)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Timer Studio Pomodoro") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro") }
-                },
-            )
-        }
-    ) { padding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        UninaSubBar(title = "Pomodoro", onBack = onBack)
+
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 44.dp),
         ) {
+            // Card Hero Timer gigante colorata del corso (.timer)
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(32.dp))
+                        .background(activeTone.fill)
+                        .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Column(
+                    Text(
+                        text = state.courseName,
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp,
+                        color = activeTone.onFill,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = String.format(Locale.ITALIAN, "%02d:%02d", mins, secs),
+                        fontFamily = ArchivoFonts.ultraCondensedNum,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 112.sp,
+                        lineHeight = 98.sp,
+                        color = activeTone.onFill,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    if (progress > 0.005f) {
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(activeTone.onFill.copy(alpha = 0.25f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(activeTone.onFill),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        HeroTranslucentButton(
+                            text = if (state.isRunning) "Pausa" else "Avvia",
+                            icon = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            onFill = activeTone.onFill,
+                            onClick = onToggle,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HeroTranslucentButton(
+                            text = "Azzera",
+                            icon = Icons.Rounded.Replay,
+                            onFill = activeTone.onFill,
+                            onClick = onReset,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            // Durate (25 / 45 / 50 / 60 min)
+            item {
+                Spacer(Modifier.height(18.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(25, 45, 50, 60)) { m ->
+                        UninaFilterChip(
+                            label = "$m min",
+                            selected = state.targetMinutes == m,
+                            onClick = { onSetDuration(m) },
+                        )
+                    }
+                }
+            }
+
+            // "Cosa studi" — righe borderless con quadratino colorato + spunta
+            item {
+                Spacer(Modifier.height(28.dp))
+                UninaSectionHeader(title = "Cosa studi")
+            }
+            itemsIndexed(visibleCourseNames, key = { _, name -> "pom_$name" }) { idx, name ->
+                val tone = CoursePalette.toneFor(name)
+                val selected = state.courseName == name
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (idx > 0) UninaDivider()
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .heightIn(min = 56.dp)
+                            .clickable { onSelectCourse(name) }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(tone.ink(isDark)),
+                        )
                         Text(
-                            state.courseName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = name,
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.5.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            String.format(Locale.ITALIAN, "%02d:%02d", mins, secs),
-                            fontSize = 54.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = onToggle) {
-                                Icon(if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (state.isRunning) "Pausa" else "Avvia")
-                            }
-                            OutlinedButton(onClick = onReset) {
-                                Icon(Icons.Rounded.Replay, null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Reset")
-                            }
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            listOf(25, 45, 50, 60).forEach { m ->
-                                FilterChip(
-                                    selected = state.targetMinutes == m,
-                                    onClick = { onSetDuration(m) },
-                                    label = { Text("$m min", maxLines = 1) },
-                                )
-                            }
+                        if (selected) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = "Selezionato",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
                 }
             }
-
-            if (orderedCourses.isNotEmpty()) {
+            if (orderedCourseNames.size > 5) {
                 item {
-                    Text("Collega la sessione a un corso:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item(key = "__general__") {
-                            FilterChip(
-                                selected = state.courseName == "Studio generale",
-                                onClick = { onSelectCourse("Studio generale") },
-                                label = { Text("Studio generale", maxLines = 1) },
-                            )
-                        }
-                        items(orderedCourses, key = { it.name }) { c ->
-                            FilterChip(
-                                selected = state.courseName == c.name,
-                                onClick = { onSelectCourse(c.name) },
-                                label = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            )
-                        }
-                    }
+                    UninaPillButton(
+                        text = if (showAllCourses) "Mostrane meno" else "Tutti i corsi (${orderedCourseNames.size})",
+                        onClick = { showAllCourses = !showAllCourses },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 
+            // "Ultimi 7 giorni" — barre colorate proporzionali (.bar1)
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorderStroke(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Statistiche settimana", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Totale ultimi 7 giorni: ${weeklyMinutes / 60}h ${weeklyMinutes % 60}m (${pluralIt(sessions.size, "sessione totale", "sessioni totali")})",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
+                Spacer(Modifier.height(30.dp))
+                UninaSectionHeader(
+                    title = "Ultimi 7 giorni",
+                    trailing = if (weeklyMinutes > 0) {
+                        {
+                            Text(
+                                text = formatDurationItalian(weeklyMinutes),
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    } else null,
+                )
             }
 
             if (byCourse.isEmpty()) {
                 item {
-                    EmptyStateCard(
-                        Icons.Rounded.Timer,
-                        "Nessuna sessione completata",
-                        "Completa un ciclo Pomodoro per tenere traccia delle ore dedicate a ogni esame.",
+                    UninaEmptyState(
+                        icon = Icons.Rounded.Timer,
+                        title = "Nessuna sessione completata",
+                        subtitle = "Completa un ciclo Pomodoro per tenere traccia delle ore dedicate a ogni esame.",
                     )
                 }
             } else {
-                items(byCourse, key = { it.key }) { (course, totalMin) ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorderStroke(),
+                items(byCourse, key = { "stat_${it.key}" }) { (courseName, totalMin) ->
+                    val tone = CoursePalette.toneFor(courseName)
+                    val fraction = (totalMin.toFloat() / maxCourseMinutes.toFloat()).coerceIn(0.08f, 1f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(course, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            InfoBadge("${totalMin / 60}h ${totalMin % 60}m")
+                            Text(
+                                text = courseName,
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            )
+                            Text(
+                                text = formatDurationItalian(totalMin),
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(tone.ink(isDark)),
+                        )
                     }
                 }
             }

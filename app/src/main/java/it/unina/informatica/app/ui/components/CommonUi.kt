@@ -1,5 +1,6 @@
 package it.unina.informatica.app.ui.components
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,40 +11,76 @@ import android.provider.CalendarContract
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.ExamCalendarEntryDto
 import it.unina.informatica.app.data.model.ExamDateDto
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.CoursePalette
+import it.unina.informatica.app.ui.theme.CourseTone
+import it.unina.informatica.app.ui.theme.LocalDesignColors
 import it.unina.informatica.app.ui.theme.LocalIsDarkTheme
 import it.unina.informatica.app.ui.theme.StatusDegradedAmber
 import it.unina.informatica.app.ui.theme.StatusDegradedAmberDark
@@ -57,6 +94,7 @@ import java.io.File
 import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 object SystemIntents {
     fun openCustomTab(context: Context, url: String) {
@@ -181,8 +219,117 @@ object SystemIntents {
     }
 }
 
+// =========================================================================
+// Helper testuali & formattazione italiana (Design System Michela)
+// =========================================================================
+
 fun pluralIt(count: Int, singular: String, plural: String): String =
     "$count ${if (count == 1) singular else plural}"
+
+private val MONTHS_SHORT = listOf("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
+private val MONTHS_FULL = listOf(
+    "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+    "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+)
+
+fun monthShortIt(month1To12: Int): String = MONTHS_SHORT.getOrElse(month1To12 - 1) { "" }
+fun monthFullIt(month1To12: Int): String = MONTHS_FULL.getOrElse(month1To12 - 1) { "" }
+
+fun formatIsoDayMonthShort(iso: String): String {
+    val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+    return "${d.dayOfMonth} ${monthShortIt(d.monthValue)}"
+}
+
+fun formatIsoDayMonthFull(iso: String): String {
+    val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+    return "${d.dayOfMonth} ${monthFullIt(d.monthValue)}"
+}
+
+fun formatDurationItalian(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return listOfNotNull(
+        if (h > 0) "$h h" else null,
+        if (m > 0 || h == 0) "$m min" else null,
+    ).joinToString(" ")
+}
+
+fun formatDaysCountdown(days: Long): String = when {
+    days <= 0L -> "Oggi"
+    days == 1L -> "Domani"
+    else -> "$days giorni"
+}
+
+fun cleanDisplayFileName(rawName: String): String {
+    val dot = rawName.lastIndexOf('.')
+    val stem = if (dot > 0) rawName.substring(0, dot) else rawName
+    return if (stem.length < 4) rawName else stem.replace('_', ' ')
+}
+
+fun categoryDisplayIt(cat: String): String = when (cat.lowercase(Locale.ITALIAN)) {
+    "slides" -> "Slide"
+    "appunti" -> "Appunti"
+    "esami/scritto" -> "Tracce scritte"
+    "esami/orale" -> "Orali"
+    "esercizi" -> "Esercizi"
+    "progetti" -> "Progetti"
+    "libri" -> "Libri"
+    "info-generali" -> "Info generali"
+    "contenuto-non-proprio" -> "Condivisi"
+    else -> cat.replaceFirstChar { it.uppercase() }
+}
+
+fun yearShortIt(yearGroup: String): String = when (yearGroup) {
+    "Primo Anno" -> "1° anno"
+    "Secondo Anno" -> "2° anno"
+    "Terzo Anno" -> "3° anno"
+    "Esami a Scelta" -> "a scelta"
+    else -> yearGroup
+}
+
+fun semesterLabelIt(raw: String): String {
+    val s = raw.trim()
+    if (s.isBlank()) return ""
+    return if (s.contains("semestre", ignoreCase = true)) s else "$s semestre"
+}
+
+/**
+ * Imposta temporaneamente icone chiare o scure nella status bar per schermate full-bleed colorate/scure,
+ * ripristinando automaticamente il tema corrente quando la schermata viene chiusa.
+ */
+@Composable
+fun StatusBarLightIconsEffect(lightIcons: Boolean) {
+    val view = LocalView.current
+    val isDark = LocalIsDarkTheme.current
+    DisposableEffect(view, lightIcons, isDark) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.isAppearanceLightStatusBars = !lightIcons
+        onDispose {
+            controller?.isAppearanceLightStatusBars = !isDark
+        }
+    }
+}
+
+fun fileIconFor(ext: String): ImageVector = when (ext.lowercase()) {
+    ".pdf" -> Icons.Rounded.PictureAsPdf
+    ".zip", ".7z", ".tar", ".gz" -> Icons.Rounded.FolderZip
+    ".png", ".jpg", ".jpeg", ".webp", ".gif" -> Icons.Rounded.Image
+    ".java", ".c", ".h", ".cpp", ".hpp", ".py", ".js", ".ts", ".html", ".css", ".sql", ".sh", ".asm" -> Icons.Rounded.Code
+    else -> Icons.Rounded.Description
+}
+
+fun parseClockMinutes(hhmm: String): Int {
+    val parts = hhmm.trim().split(":")
+    val h = parts.getOrNull(0)?.toIntOrNull() ?: 0
+    val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+    return h * 60 + m
+}
+
+// =========================================================================
+// Mattoni del Design System UNINA Informatica (Michela Della Gatta)
+// =========================================================================
 
 @Composable
 fun statusColorFor(status: String): Color {
@@ -192,78 +339,1057 @@ fun statusColorFor(status: String): Color {
         "degraded" -> if (isDark) StatusDegradedAmberDark else StatusDegradedAmber
         "maintenance" -> if (isDark) StatusMaintenancePurpleDark else StatusMaintenancePurple
         "down" -> if (isDark) StatusDownRedDark else StatusDownRed
-        else -> if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
 
 @Composable
-fun cardBorderStroke(): BorderStroke =
-    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+fun UninaDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier.fillMaxWidth(),
+        thickness = 1.dp,
+        color = LocalDesignColors.current.line,
+    )
+}
 
 @Composable
-fun StatusPill(
-    status: String,
-    label: String,
-    onClick: (() -> Unit)? = null,
+fun UninaTopBar(
+    title: String,
     modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val dotColor = statusColorFor(status)
-    Surface(
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-        shape = RoundedCornerShape(999.dp),
-        color = dotColor.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, dotColor.copy(alpha = 0.28f)),
-        modifier = modifier,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = dotColor,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            text = title,
+            fontFamily = ArchivoFonts.displayWide,
+            fontWeight = FontWeight.Bold,
+            fontSize = 25.sp,
+            lineHeight = 29.sp,
+            letterSpacing = (-0.2).sp,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }
 }
 
 @Composable
-fun SectionHeader(
+fun UninaSubBar(
     title: String,
     subtitle: String? = null,
+    onBack: () -> Unit,
+    contentColor: Color = MaterialTheme.colorScheme.onBackground,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Indietro", tint = contentColor)
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 4.dp, end = 4.dp),
+        ) {
+            if (subtitle.isNullOrBlank()) {
+                Text(
+                    text = title,
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = title,
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+    }
+}
+
+@Composable
+fun UninaSectionHeader(
+    title: String,
     trailing: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (!subtitle.isNullOrBlank()) {
+        Text(
+            text = title,
+            fontFamily = ArchivoFonts.displayWide,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+    }
+}
+
+@Composable
+fun PillSegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val ext = LocalDesignColors.current
+    val activeBg = if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    val pad = if (compact) 2.dp else 4.dp
+    val btnHeight = if (compact) 44.dp else 44.dp
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(ext.tile)
+            .padding(pad),
+    ) {
+        options.forEachIndexed { idx, label ->
+            val selected = idx == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(btnHeight)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (selected) activeBg else Color.Transparent)
+                    .clickable { onSelect(idx) }
+                    .padding(horizontal = if (compact) 4.dp else 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = label,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = if (compact) 14.sp else 15.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (trailing != null) trailing()
     }
 }
+
+@Composable
+fun UninaFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+) {
+    val ext = LocalDesignColors.current
+    val bg = if (selected) MaterialTheme.colorScheme.primary else ext.tile
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground
+    Row(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(21.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+        }
+        Text(
+            text = label,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun UninaSearchPill(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val ext = LocalDesignColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(ext.tile)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            Icons.Rounded.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Pulisci", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun UninaPillButton(
+    text: String,
+    onClick: () -> Unit,
+    primary: Boolean = false,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val ext = LocalDesignColors.current
+    val bg = when {
+        primary -> MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f)
+        else -> ext.tile.copy(alpha = if (enabled) 1f else 0.45f)
+    }
+    val fg = when {
+        primary -> MaterialTheme.colorScheme.onPrimary.copy(alpha = if (enabled) 1f else 0.7f)
+        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.45f)
+    }
+    Row(
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(27.dp))
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(9.dp))
+        }
+        Text(
+            text = text,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun UninaActionPill(
+    text: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+) {
+    val ext = LocalDesignColors.current
+    Row(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(21.dp))
+            .background(ext.tile)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
+        Text(
+            text = text,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun UninaTextLink(
+    text: String,
+    onClick: () -> Unit,
+    trailingIcon: ImageVector? = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = text,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+        )
+        if (trailingIcon != null) {
+            Icon(trailingIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+fun UninaFileIconTile(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(LocalDesignColors.current.tile),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+fun CourseCfuBadge(
+    cfu: Int,
+    tone: CourseTone,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(tone.fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = cfu.toString(),
+            fontFamily = ArchivoFonts.condensedNum,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 27.sp,
+            lineHeight = 27.sp,
+            color = tone.onFill,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+    }
+}
+
+@Composable
+fun UninaCheckbox(
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent)
+                .border(
+                    width = 2.dp,
+                    color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(7.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun UninaSwitch(
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val bg = if (checked) MaterialTheme.colorScheme.primary else Color.Transparent
+    val borderColor = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val thumbColor = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val thumbSize = if (checked) 24.dp else 16.dp
+    Box(
+        modifier = modifier
+            .width(52.dp)
+            .height(32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .border(2.dp, borderColor, RoundedCornerShape(16.dp))
+            .padding(horizontal = if (checked) 4.dp else 6.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(thumbSize)
+                .clip(CircleShape)
+                .background(thumbColor),
+        )
+    }
+}
+
+@Composable
+fun UninaSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    showTopDivider: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showTopDivider) UninaDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) }
+                .padding(vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = title,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = subtitle,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            UninaSwitch(checked = checked)
+        }
+    }
+}
+
+@Composable
+fun UninaSoftField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    minLines: Int = 1,
+    singleLine: Boolean = minLines == 1,
+    modifier: Modifier = Modifier,
+) {
+    val ext = LocalDesignColors.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = if (minLines > 1) 120.dp else 62.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(ext.tile)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = label,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (value.isEmpty() && placeholder.isNotEmpty()) {
+                Text(
+                    text = placeholder,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = singleLine,
+                minLines = minLines,
+                textStyle = TextStyle(
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 22.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+fun UninaEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+    actions: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(48.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = title,
+            fontFamily = ArchivoFonts.displayWide,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 27.sp,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = subtitle,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 15.5.sp,
+            lineHeight = 22.sp,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (actions != null) {
+            Spacer(Modifier.height(28.dp))
+            actions()
+        }
+    }
+}
+
+@Composable
+fun HeroLessonBlock(
+    courseName: String,
+    prof: String,
+    roomCode: String,
+    campus: String,
+    statusLabel: String,
+    timeRange: String,
+    progressFraction: Float?,
+    onOpenCourse: () -> Unit,
+    onOpenMap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tone = CoursePalette.toneFor(courseName)
+    val shortRoom = roomCode.replace("Aula ", "", ignoreCase = true).trim()
+    val roomFontSize = when {
+        shortRoom.length <= 2 -> 86.sp
+        shortRoom.length <= 4 -> 62.sp
+        else -> 40.sp
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(tone.fill)
+            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
+                Text(
+                    text = courseName,
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp,
+                    color = tone.onFill,
+                )
+                if (prof.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = prof,
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        color = tone.onFill.copy(alpha = 0.9f),
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = shortRoom,
+                    fontFamily = ArchivoFonts.ultraCondensedNum,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = roomFontSize,
+                    lineHeight = roomFontSize * 0.85f,
+                    color = tone.onFill,
+                )
+                if (campus.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = campus,
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        color = tone.onFill.copy(alpha = 0.92f),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = statusLabel,
+                fontFamily = ArchivoFonts.body,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.5.sp,
+                color = tone.onFill,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = timeRange,
+                fontFamily = ArchivoFonts.body,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.5.sp,
+                color = tone.onFill,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+
+        if (progressFraction != null) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(tone.onFill.copy(alpha = 0.26f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(tone.onFill),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            HeroTranslucentButton(
+                text = "Apri il corso",
+                icon = Icons.Rounded.School,
+                onFill = tone.onFill,
+                onClick = onOpenCourse,
+                modifier = Modifier.weight(1f),
+            )
+            HeroTranslucentButton(
+                text = "Trova l'aula",
+                icon = Icons.Rounded.Map,
+                onFill = tone.onFill,
+                onClick = onOpenMap,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+fun HeroTranslucentButton(
+    text: String,
+    icon: ImageVector? = null,
+    onFill: Color,
+    solidWhite: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = if (solidWhite) Color.White else onFill.copy(alpha = 0.14f)
+    val fg = if (solidWhite) Color(0xFF0F2C59) else onFill
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(
+            text = text,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun TimelineLessonRow(
+    startTime: String,
+    courseName: String,
+    subtitle: String,
+    roomCode: String,
+    isFinished: Boolean,
+    showTopRail: Boolean,
+    showBottomRail: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val lineColor = LocalDesignColors.current.line
+    val bg = MaterialTheme.colorScheme.background
+    val tone = CoursePalette.toneFor(courseName)
+    val shortRoom = roomCode.replace("Aula ", "", ignoreCase = true).trim()
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = if (isFinished) 48.dp else 76.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = if (isFinished) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = startTime,
+            fontFamily = ArchivoFonts.condensedTime,
+            fontWeight = if (isFinished) FontWeight.Medium else FontWeight.SemiBold,
+            fontSize = 16.5.sp,
+            color = if (isFinished) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            modifier = Modifier.width(46.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .width(24.dp)
+                .height(if (isFinished) 44.dp else 64.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val cx = size.width / 2f
+                val midY = size.height / 2f
+                if (showTopRail) {
+                    drawLine(lineColor, Offset(cx, 0f), Offset(cx, midY), strokeWidth = 2.dp.toPx())
+                }
+                if (showBottomRail) {
+                    drawLine(lineColor, Offset(cx, midY), Offset(cx, size.height), strokeWidth = 2.dp.toPx())
+                }
+            }
+            if (isFinished) {
+                Box(
+                    modifier = Modifier
+                        .background(bg)
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(bg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(15.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(tone.ink(isDark)),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = courseName,
+                fontFamily = ArchivoFonts.body,
+                fontWeight = if (isFinished) FontWeight.Medium else FontWeight.SemiBold,
+                fontSize = if (isFinished) 15.sp else 15.5.sp,
+                lineHeight = 20.sp,
+                color = if (isFinished) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                maxLines = if (isFinished) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!isFinished && subtitle.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!isFinished && shortRoom.isNotBlank()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = shortRoom,
+                fontFamily = ArchivoFonts.condensedNum,
+                fontWeight = FontWeight.Bold,
+                fontSize = 24.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+    }
+}
+
+@Composable
+fun TimelineBreakRow(
+    gapMinutes: Int,
+    modifier: Modifier = Modifier,
+) {
+    val lineColor = LocalDesignColors.current.line
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(56.dp))
+        Box(
+            modifier = Modifier
+                .width(24.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.fillMaxHeight().width(2.dp)) {
+                drawLine(
+                    color = lineColor,
+                    start = Offset(size.width / 2f, 0f),
+                    end = Offset(size.width / 2f, size.height),
+                    strokeWidth = 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = "Pausa di ${formatDurationItalian(gapMinutes)}",
+            fontFamily = ArchivoFonts.body,
+            fontSize = 13.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+fun ExamDateColumn(
+    isoDate: String,
+    modifier: Modifier = Modifier,
+) {
+    val parsed = runCatching { LocalDate.parse(isoDate) }.getOrNull()
+    Column(
+        modifier = modifier.width(42.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = parsed?.dayOfMonth?.toString() ?: "—",
+            fontFamily = ArchivoFonts.condensedNum,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 30.sp,
+            lineHeight = 29.sp,
+            color = MaterialTheme.colorScheme.primary,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+        Text(
+            text = parsed?.let { monthShortIt(it.monthValue) } ?: "",
+            fontFamily = ArchivoFonts.body,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+fun ExamUpcomingRow(
+    isoDate: String,
+    courseName: String,
+    prof: String,
+    daysUntil: Long,
+    showTopDivider: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showTopDivider) UninaDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            ExamDateColumn(isoDate = isoDate)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = courseName,
+                    fontFamily = ArchivoFonts.body,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (prof.isNotBlank()) {
+                    Text(
+                        text = prof,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Text(
+                text = formatDaysCountdown(daysUntil),
+                fontFamily = ArchivoFonts.body,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.5.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+    }
+}
+
+// =========================================================================
+// Legacy compatibility wrappers (keep existing callers clean during migration)
+// =========================================================================
+
+@Composable
+fun cardBorderStroke(): BorderStroke =
+    BorderStroke(1.dp, LocalDesignColors.current.line)
 
 @Composable
 fun BetaBadge(modifier: Modifier = Modifier) {
@@ -286,15 +1412,59 @@ fun BetaBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun StatusPill(
+    status: String,
+    label: String,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val dotColor = statusColorFor(status)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = label,
+            fontFamily = ArchivoFonts.body,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    UninaSectionHeader(title = title, trailing = trailing, modifier = modifier)
+}
+
+@Composable
 fun InfoBadge(
     text: String,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    containerColor: Color = LocalDesignColors.current.tile,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines: Int = 1,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(999.dp),
         color = containerColor,
         modifier = modifier,
     ) {
@@ -304,7 +1474,7 @@ fun InfoBadge(
             color = contentColor,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
@@ -316,8 +1486,8 @@ fun TimeSlotBadge(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        color = LocalDesignColors.current.tile,
         modifier = modifier.widthIn(min = 66.dp),
     ) {
         Column(
@@ -326,15 +1496,17 @@ fun TimeSlotBadge(
         ) {
             Text(
                 text = startTime,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontFamily = ArchivoFonts.condensedTime,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onBackground,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
             Text(
                 text = endTime,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                fontFamily = ArchivoFonts.condensedTime,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
         }
@@ -348,32 +1520,5 @@ fun EmptyStateCard(
     subtitle: String,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = cardBorderStroke(),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+    UninaEmptyState(icon = icon, title = title, subtitle = subtitle, modifier = modifier)
 }

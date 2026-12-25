@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Folder
@@ -20,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,15 +39,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CatalogFile
-import it.unina.informatica.app.data.model.CourseDto
 import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.remote.IssuePreset
 import it.unina.informatica.app.data.repository.CareerCalculator
-import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.ui.screens.AgendaScreen
 import it.unina.informatica.app.ui.screens.ArchiveScreen
 import it.unina.informatica.app.ui.screens.CampusMapsScreen
@@ -53,6 +54,7 @@ import it.unina.informatica.app.ui.screens.CareerScreen
 import it.unina.informatica.app.ui.screens.CommunityScreen
 import it.unina.informatica.app.ui.screens.CourseDetailScreen
 import it.unina.informatica.app.ui.screens.CoursesScreen
+import it.unina.informatica.app.ui.screens.ExamPathScreen
 import it.unina.informatica.app.ui.screens.FileViewerScreen
 import it.unina.informatica.app.ui.screens.FlashcardsScreen
 import it.unina.informatica.app.ui.screens.HomeScreen
@@ -61,6 +63,8 @@ import it.unina.informatica.app.ui.screens.OnboardingScreen
 import it.unina.informatica.app.ui.screens.PomodoroScreen
 import it.unina.informatica.app.ui.screens.ServicesStatusScreen
 import it.unina.informatica.app.ui.screens.SettingsScreen
+import it.unina.informatica.app.ui.theme.ArchivoFonts
+import it.unina.informatica.app.ui.theme.LocalDesignColors
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     HOME("Oggi", Icons.Rounded.Home),
@@ -73,6 +77,8 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
 @Composable
 fun MainAppHost(vm: AppStateViewModel) {
     val context = LocalContext.current
+    val ext = LocalDesignColors.current
+
     val profileLoaded by vm.profileLoaded.collectAsState()
     val profile by vm.profile.collectAsState()
     val catalog by vm.catalogPayload.collectAsState()
@@ -105,6 +111,7 @@ fun MainAppHost(vm: AppStateViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
+    var agendaInitialTab by rememberSaveable { mutableIntStateOf(0) }
     val overlayStack by vm.overlayStack.collectAsState()
 
     fun pushOverlay(route: OverlayRoute) = vm.pushOverlay(route)
@@ -140,7 +147,7 @@ fun MainAppHost(vm: AppStateViewModel) {
             "home" -> { vm.clearOverlays(); currentTabIdx = MainTab.HOME.ordinal }
             "archive" -> { vm.clearOverlays(); currentTabIdx = MainTab.ARCHIVE.ordinal }
             "courses" -> { vm.clearOverlays(); currentTabIdx = MainTab.COURSES.ordinal }
-            "agenda" -> { vm.clearOverlays(); currentTabIdx = MainTab.AGENDA.ordinal }
+            "agenda" -> { vm.clearOverlays(); agendaInitialTab = 0; currentTabIdx = MainTab.AGENDA.ordinal }
             "maps" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Maps()) }
             "career" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Career(0)) }
             "status" -> { vm.clearOverlays(); pushOverlay(OverlayRoute.Status) }
@@ -170,7 +177,7 @@ fun MainAppHost(vm: AppStateViewModel) {
             color = MaterialTheme.colorScheme.background,
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         }
         return
@@ -197,13 +204,13 @@ fun MainAppHost(vm: AppStateViewModel) {
         }
     }
 
+    val passedCourseNames = remember(examRecords) { examRecords.map { it.courseName }.toSet() }
     val careerSummary = remember(examRecords, graduationRules) {
         CareerCalculator.calculate(
             examRecords.map { ExamRecordBackup(it.courseName, it.cfu, it.grade, it.dateIso, it.isElective) },
             graduationRules,
         )
     }
-    // Metti prima le raccolte Q&A con risposte rispetto ai soli elenchi di sessioni
     val oralMdFiles = remember(allFiles) {
         allFiles
             .filter { it.isMarkdown && it.cat.contains("orale", ignoreCase = true) }
@@ -235,15 +242,30 @@ fun MainAppHost(vm: AppStateViewModel) {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
+                    containerColor = ext.nav,
+                    tonalElevation = 0.dp,
                 ) {
                     MainTab.entries.forEachIndexed { idx, tab ->
                         NavigationBarItem(
                             selected = currentTabIdx == idx,
                             onClick = { currentTabIdx = idx },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label, maxLines = 1) },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onBackground,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         )
                     }
                 }
@@ -265,12 +287,20 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onRefresh = { vm.refreshAll(force = true) },
                         onOpenCourse = openCourseByName,
                         onOpenFile = { f, pg -> pushOverlay(OverlayRoute.FileViewer(f, pg)) },
-                        onOpenAgenda = { currentTabIdx = MainTab.AGENDA.ordinal },
+                        onOpenAgendaExams = {
+                            agendaInitialTab = 0
+                            currentTabIdx = MainTab.AGENDA.ordinal
+                        },
+                        onOpenAgendaSchedule = {
+                            agendaInitialTab = 1
+                            currentTabIdx = MainTab.AGENDA.ordinal
+                        },
+                        onOpenRoomOnMap = { roomId -> pushOverlay(OverlayRoute.Maps(roomId)) },
                         onOpenStatus = { pushOverlay(OverlayRoute.Status) },
                         onInstallUpdate = { vm.downloadAndInstallUpdate(context) },
                         onOpenBetaFeedback = openBetaFeedback,
-                        onDismissBetaBanner = vm::dismissBetaBanner,
                     )
+
                     MainTab.ARCHIVE -> ArchiveScreen(
                         allFiles = allFiles,
                         searchResults = searchResults,
@@ -282,22 +312,30 @@ fun MainAppHost(vm: AppStateViewModel) {
                         onToggleFavorite = vm::toggleFavorite,
                         onDeleteOffline = vm::deleteOfflineFile,
                     )
+
                     MainTab.COURSES -> CoursesScreen(
                         courses = catalog.courses,
                         pinnedCourses = profile.pinnedCourses,
                         onTogglePin = vm::togglePinnedCourse,
                         onOpenCourse = { c -> pushOverlay(OverlayRoute.CourseDetail(c)) },
                     )
+
                     MainTab.AGENDA -> AgendaScreen(
                         profile = profile,
                         calendar = calendar,
                         schedule = schedule,
+                        initialTab = agendaInitialTab,
                         onToggleSaveExam = vm::toggleSavedExam,
                         onOpenRoomOnMap = { roomId -> pushOverlay(OverlayRoute.Maps(roomId)) },
                         onOpenCourse = openCourseByName,
+                        onOpenSettings = { pushOverlay(OverlayRoute.Settings) },
                     )
+
                     MainTab.HUB -> HubScreen(
                         profile = profile,
+                        courses = catalog.courses,
+                        examRecords = examRecords,
+                        graduationRules = graduationRules,
                         careerSummary = careerSummary,
                         dietiStatus = dietiStatus,
                         community = community,
@@ -320,10 +358,16 @@ fun MainAppHost(vm: AppStateViewModel) {
 
         val currentOverlay = overlayStack.lastOrNull()
         if (currentOverlay != null) {
+            val isFullBleedOverlay = currentOverlay is OverlayRoute.CourseDetail || currentOverlay is OverlayRoute.FileViewer
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (isFullBleedOverlay) Modifier else Modifier.statusBarsPadding()),
+                ) {
                 when (currentOverlay) {
                     is OverlayRoute.CourseDetail -> {
                         val courseFiles = remember(allFiles, currentOverlay.course.name) {
@@ -334,6 +378,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             course = currentOverlay.course,
                             files = courseFiles,
                             calendar = calendar,
+                            passedCourseNames = passedCourseNames,
                             isPinned = currentOverlay.course.name in profile.pinnedCourses,
                             completedChecklist = completedChecklist,
                             offlinePaths = offlinePaths,
@@ -359,6 +404,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             },
                         )
                     }
+
                     is OverlayRoute.FileViewer -> {
                         FileViewerScreen(
                             file = currentOverlay.file,
@@ -370,17 +416,38 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onBack = ::popOverlay,
                         )
                     }
+
                     is OverlayRoute.Career -> {
                         CareerScreen(
                             courses = catalog.courses,
                             examRecords = examRecords,
                             rules = graduationRules,
+                            calendar = calendar,
+                            profile = profile,
                             initialTab = currentOverlay.initialTab,
                             onSaveExam = vm::saveExamGrade,
                             onDeleteExam = vm::removeExamGrade,
+                            onToggleSaveExam = vm::toggleSavedExam,
+                            onOpenCourse = { c -> pushOverlay(OverlayRoute.CourseDetail(c)) },
+                            onOpenExamPath = { c -> pushOverlay(OverlayRoute.ExamPath(c)) },
                             onBack = ::popOverlay,
                         )
                     }
+
+                    is OverlayRoute.ExamPath -> {
+                        ExamPathScreen(
+                            course = currentOverlay.course,
+                            courses = catalog.courses,
+                            examRecords = examRecords,
+                            rules = graduationRules,
+                            onSaveExam = vm::saveExamGrade,
+                            onDeleteExam = vm::removeExamGrade,
+                            onOpenCourse = { c -> pushOverlay(OverlayRoute.CourseDetail(c)) },
+                            onOpenExamPath = { c -> pushOverlay(OverlayRoute.ExamPath(c)) },
+                            onBack = ::popOverlay,
+                        )
+                    }
+
                     is OverlayRoute.Maps -> {
                         CampusMapsScreen(
                             campusData = campusPlaces,
@@ -388,6 +455,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onBack = ::popOverlay,
                         )
                     }
+
                     is OverlayRoute.Flashcards -> {
                         FlashcardsScreen(
                             sourceFile = currentOverlay.file,
@@ -399,6 +467,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onBack = ::popOverlay,
                         )
                     }
+
                     OverlayRoute.Pomodoro -> {
                         PomodoroScreen(
                             state = pomodoro,
@@ -412,6 +481,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onBack = ::popOverlay,
                         )
                     }
+
                     is OverlayRoute.Community -> {
                         val resolvedPreset = when {
                             currentOverlay.presetId.isNotBlank() -> IssuePreset.fromId(currentOverlay.presetId)
@@ -440,6 +510,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             },
                         )
                     }
+
                     OverlayRoute.Status -> {
                         ServicesStatusScreen(
                             status = dietiStatus,
@@ -447,6 +518,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onBack = ::popOverlay,
                         )
                     }
+
                     OverlayRoute.Settings -> {
                         SettingsScreen(
                             profile = profile,
@@ -471,6 +543,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onBack = ::popOverlay,
                         )
                     }
+                }
                 }
             }
         }
