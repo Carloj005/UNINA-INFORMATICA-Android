@@ -661,4 +661,52 @@ class ContentHelpersTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun findsCaseInsensitiveNonOverlappingTextMatchRanges() {
+        val text = "Puntatore in C: un PUNTATORE punta a memoria; aaaa"
+        val ranges = ContentHelpers.findTextMatchRanges(text, "puntatore")
+        assertEquals(2, ranges.size)
+        assertEquals(0..8, ranges[0])
+        assertEquals(19..27, ranges[1])
+
+        // Non sovrapposti su "aaaa" cercando "aa" -> [0..1, 2..3]
+        val nonOverlap = ContentHelpers.findTextMatchRanges("aaaa", "aa")
+        assertEquals(listOf(0..1, 2..3), nonOverlap)
+
+        // Query vuota o assente
+        assertTrue(ContentHelpers.findTextMatchRanges(text, "   ").isEmpty())
+        assertTrue(ContentHelpers.findTextMatchRanges(text, "inesistente").isEmpty())
+    }
+
+    @Test
+    fun cleansUpOnlyStaleFilesOlderThanMaxAge() {
+        val tempDir = Files.createTempDirectory("unina_cache_clean").toFile()
+        try {
+            val nowMs = 1_700_000_000_000L
+            val maxAgeMs = 24L * 60L * 60L * 1000L
+
+            val oldFile = File(tempDir, "old.apk").apply {
+                writeText("old")
+                setLastModified(nowMs - maxAgeMs - 60_000L)
+            }
+            val freshFile = File(tempDir, "fresh.ics").apply {
+                writeText("fresh")
+                setLastModified(nowMs - 60_000L)
+            }
+            val subDir = File(tempDir, "subdir").apply {
+                mkdir()
+                setLastModified(nowMs - maxAgeMs - 60_000L)
+            }
+
+            val deleted = ContentHelpers.cleanupStaleFiles(tempDir, maxAgeMs = maxAgeMs, nowMs = nowMs)
+            assertEquals(1, deleted)
+            assertFalse(oldFile.exists())
+            assertTrue(freshFile.exists())
+            assertTrue(subDir.exists())
+            assertEquals(0, ContentHelpers.cleanupStaleFiles(File(tempDir, "missing"), maxAgeMs, nowMs))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

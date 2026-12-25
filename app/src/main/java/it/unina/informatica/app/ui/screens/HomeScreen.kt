@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,19 +104,23 @@ fun HomeScreen(
     onPreviewUpdateChangelog: () -> Unit,
     onOpenBetaFeedback: () -> Unit,
 ) {
-    val todayDate = remember { LocalDate.now() }
+    var todayDate by remember { mutableStateOf(LocalDate.now()) }
     val todayNum = remember(todayDate) { ContentHelpers.todayDayNumber(todayDate) }
     val todayHeadline = remember(todayDate, todayNum) {
         "${ContentHelpers.dayOfWeekItalian(todayNum)} ${todayDate.dayOfMonth} ${monthFullIt(todayDate.monthValue)}"
     }
 
-    // Orologio reattivo ogni 30 secondi per progress bar e countdown lezione in corso
+    // Orologio reattivo ogni 30 secondi per progress bar, countdown lezione e cambio data a mezzanotte
     var nowMinutes by remember {
         mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute })
     }
     LaunchedEffect(Unit) {
         while (true) {
             delay(30_000L)
+            val currentDay = LocalDate.now()
+            if (currentDay != todayDate) {
+                todayDate = currentDay
+            }
             val t = LocalTime.now()
             nowMinutes = t.hour * 60 + t.minute
         }
@@ -152,13 +157,14 @@ fun HomeScreen(
         null
     }
 
-    val nextExams = remember(calendar, profile.year, profile.channel, profile.pinnedCourses, profile.savedExamIds) {
+    val nextExams = remember(calendar, profile.year, profile.channel, profile.pinnedCourses, profile.savedExamIds, todayDate) {
         ContentHelpers.selectUpcomingExamsForStudent(
             entries = calendar.entries,
             year = profile.year,
             channel = profile.channel,
             pinnedCourses = profile.pinnedCourses,
             savedExamIds = profile.savedExamIds,
+            today = todayDate,
             includeYearFallbackWhenPinnedEmpty = true,
         ).take(4)
     }

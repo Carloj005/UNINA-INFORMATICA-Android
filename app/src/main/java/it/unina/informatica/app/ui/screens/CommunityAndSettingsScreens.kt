@@ -1262,18 +1262,21 @@ fun SettingsScreen(
                     title = "Nuovi file nei corsi fissati",
                     subtitle = "Slide e tracce appena caricate",
                     checked = profile.notifyNewFiles,
+                    enabled = profile.notificationsEnabled,
                     onCheckedChange = { onUpdateNotifPrefs(null, it, null, null) },
                 )
                 UninaSwitchRow(
                     title = "Appelli salvati",
                     subtitle = "7 giorni prima e il giorno prima",
                     checked = profile.notifyExamReminders,
+                    enabled = profile.notificationsEnabled,
                     onCheckedChange = { onUpdateNotifPrefs(null, null, it, null) },
                 )
                 UninaSwitchRow(
                     title = "Sito DIETI di nuovo online",
                     subtitle = "Dopo un'interruzione",
                     checked = profile.notifyDietiRecovery,
+                    enabled = profile.notificationsEnabled,
                     onCheckedChange = { onUpdateNotifPrefs(null, null, null, it) },
                 )
             }
@@ -1496,6 +1499,16 @@ fun SettingsScreen(
                     )
                 }
 
+                apkDownload.error?.let { errMsg ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = errMsg,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 13.5.sp,
+                        color = ext.err,
+                    )
+                }
+
                 Spacer(Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1510,7 +1523,12 @@ fun SettingsScreen(
                     UninaPillButton(
                         text = "Versioni",
                         icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        onClick = { SystemIntents.openCustomTab(context, appRelease.releaseUrl) },
+                        onClick = {
+                            SystemIntents.openCustomTab(
+                                context,
+                                appRelease.releaseUrl.ifBlank { "${BuildConfig.APP_REPO_URL}/releases" },
+                            )
+                        },
                         modifier = Modifier.weight(0.95f),
                     )
                 }

@@ -434,6 +434,44 @@ object ContentHelpers {
         return segments.none { it == ".." }
     }
 
+    /**
+     * Trova tutti gli intervalli non sovrapposti (case-insensitive) di `query` dentro `text`.
+     */
+    fun findTextMatchRanges(text: String, query: String): List<IntRange> {
+        val needle = query.trim()
+        if (needle.isEmpty() || text.isEmpty() || needle.length > text.length) return emptyList()
+        val out = mutableListOf<IntRange>()
+        var cursor = 0
+        while (cursor <= text.length - needle.length) {
+            val found = text.indexOf(needle, startIndex = cursor, ignoreCase = true)
+            if (found < 0) break
+            out += found until (found + needle.length)
+            cursor = found + needle.length
+        }
+        return out
+    }
+
+    /**
+     * Elimina i file regolari dentro `dir` più vecchi di `maxAgeMs` rispetto a `nowMs`.
+     * Restituisce il numero di file eliminati.
+     */
+    fun cleanupStaleFiles(
+        dir: File,
+        maxAgeMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        if (maxAgeMs < 0L || !dir.exists() || !dir.isDirectory) return 0
+        var removed = 0
+        dir.listFiles().orEmpty().forEach { file ->
+            if (file.isFile && (nowMs - file.lastModified()) > maxAgeMs) {
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    removed++
+                }
+            }
+        }
+        return removed
+    }
+
     fun hasNewerRelease(release: AppReleasePayload, currentVersionCode: Int): Boolean {
         if (release.apkUrl.isBlank() || release.versionCode <= 0) return false
         return release.versionCode > currentVersionCode

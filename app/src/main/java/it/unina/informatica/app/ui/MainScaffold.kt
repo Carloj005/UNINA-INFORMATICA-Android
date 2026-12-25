@@ -41,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +86,8 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
 @Composable
 fun MainAppHost(vm: AppStateViewModel) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val ext = LocalDesignColors.current
 
     val profileLoaded by vm.profileLoaded.collectAsState()
@@ -124,6 +128,11 @@ fun MainAppHost(vm: AppStateViewModel) {
     var manualChangelog by remember { mutableStateOf<ReleaseChangelog?>(null) }
     var manualChangelogIsUpdate by remember { mutableStateOf(false) }
     val overlayStack by vm.overlayStack.collectAsState()
+
+    LaunchedEffect(currentTabIdx, overlayStack.lastOrNull()) {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+    }
 
     fun pushOverlay(route: OverlayRoute) = vm.pushOverlay(route)
     fun replaceTopOverlay(route: OverlayRoute) = vm.replaceTopOverlay(route)

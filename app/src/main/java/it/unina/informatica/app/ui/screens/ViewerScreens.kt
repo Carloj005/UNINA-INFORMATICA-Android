@@ -23,14 +23,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
@@ -38,15 +41,19 @@ import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -70,6 +77,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +86,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,6 +95,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -195,6 +205,7 @@ fun FileViewerScreen(
     val activeAccent = if (useDarkCanvas) Color(0xFF60A5FA) else MaterialTheme.colorScheme.primary
     val menuContainerColor = if (useDarkCanvas) DarkCanvasTile else MaterialTheme.colorScheme.surface
     var overflowExpanded by remember { mutableStateOf(false) }
+    var textSearchOpen by rememberSaveable(file.urlPath) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -217,14 +228,16 @@ fun FileViewerScreen(
                             tint = if (pdfDarkMode) Color(0xFF60A5FA) else barSubColor,
                         )
                     }
-                } else if (file.isCodeOrText && !codeTextToCopy.isNullOrBlank()) {
+                } else if (file.isCodeOrText && localFile != null) {
                     IconButton(
-                        onClick = {
-                            SystemIntents.copyToClipboard(context, file.name, codeTextToCopy.orEmpty(), "Testo copiato")
-                        },
+                        onClick = { textSearchOpen = !textSearchOpen },
                         modifier = Modifier.size(48.dp),
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, "Copia il testo", tint = barSubColor)
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = "Trova nel testo",
+                            tint = if (textSearchOpen) activeAccent else barSubColor,
+                        )
                     }
                 }
                 IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
@@ -248,6 +261,24 @@ fun FileViewerScreen(
                         containerColor = menuContainerColor,
                         shape = RoundedCornerShape(20.dp),
                     ) {
+                        if (file.isCodeOrText && !codeTextToCopy.isNullOrBlank()) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Copia il testo",
+                                        fontFamily = ArchivoFonts.body,
+                                        color = barTitleColor,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.ContentCopy, null, tint = barSubColor)
+                                },
+                                onClick = {
+                                    overflowExpanded = false
+                                    SystemIntents.copyToClipboard(context, file.name, codeTextToCopy.orEmpty(), "Testo copiato")
+                                },
+                            )
+                        }
                         localFile?.let { readyFile ->
                             DropdownMenuItem(
                                 text = {
@@ -473,6 +504,8 @@ fun FileViewerScreen(
                     CodeAndMarkdownViewer(
                         textFile = localFile!!,
                         ext = file.ext,
+                        searchOpen = textSearchOpen,
+                        onCloseSearch = { textSearchOpen = false },
                         onLoadedText = { codeTextToCopy = it },
                     )
                 }
@@ -537,7 +570,37 @@ private fun NativePdfViewer(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val pdfMutex = remember(pdfFile.absolutePath) { Mutex() }
+    val pageCache = remember(pdfFile.absolutePath) { mutableMapOf<Int, Bitmap>() }
     val context = LocalContext.current
+
+    suspend fun renderOrGetCachedPage(r: PdfRenderer, targetPage: Int, anchorPage: Int): Bitmap? =
+        withContext(Dispatchers.IO) {
+            pdfMutex.withLock {
+                if (renderer !== r) return@withLock null
+                pageCache[targetPage]?.let { return@withLock it }
+                val bmp = runCatching {
+                    r.openPage(targetPage).use { page ->
+                        val targetWidth = 1440
+                        val ratio = targetWidth.toFloat() / page.width.coerceAtLeast(1)
+                        val targetHeight = (page.height * ratio).toInt().coerceIn(400, 3200)
+                        val b = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                        b.eraseColor(android.graphics.Color.WHITE)
+                        page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        b
+                    }
+                }.getOrNull() ?: return@withLock null
+
+                pageCache[targetPage] = bmp
+                while (pageCache.size > 3) {
+                    val victim = pageCache.keys
+                        .filter { it != targetPage && it != anchorPage }
+                        .maxByOrNull { abs(it - anchorPage) }
+                        ?: break
+                    pageCache.remove(victim)
+                }
+                bmp
+            }
+        }
 
     DisposableEffect(pdfFile.absolutePath) {
         val opened = runCatching {
@@ -559,6 +622,7 @@ private fun NativePdfViewer(
             pfd = null
             CoroutineScope(Dispatchers.IO).launch {
                 pdfMutex.withLock {
+                    pageCache.clear()
                     runCatching { r?.close() }
                     runCatching { d?.close() }
                 }
@@ -570,27 +634,19 @@ private fun NativePdfViewer(
         val r = renderer ?: return@LaunchedEffect
         if (r.pageCount <= 0) return@LaunchedEffect
         val safePage = currentPage.coerceIn(0, r.pageCount - 1)
-        val rendered = withContext(Dispatchers.IO) {
-            pdfMutex.withLock {
-                if (renderer !== r) return@withLock null
-                runCatching {
-                    r.openPage(safePage).use { page ->
-                        val targetWidth = 1440
-                        val ratio = targetWidth.toFloat() / page.width.coerceAtLeast(1)
-                        val targetHeight = (page.height * ratio).toInt().coerceIn(400, 3200)
-                        val b = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
-                        b.eraseColor(android.graphics.Color.WHITE)
-                        page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        b
-                    }
-                }.getOrNull()
-            }
-        }
+        val rendered = renderOrGetCachedPage(r, safePage, anchorPage = safePage)
         if (rendered != null) {
             pageBitmap = rendered
             scale = 1f
             offset = Offset.Zero
             onPageChanged(safePage, r.pageCount)
+            // Prefetch asincrono della pagina successiva (se in range e non già in cache)
+            val nextPage = safePage + 1
+            if (nextPage < r.pageCount) {
+                launch {
+                    renderOrGetCachedPage(r, nextPage, anchorPage = safePage)
+                }
+            }
         }
     }
 
@@ -841,13 +897,25 @@ private fun NativePdfViewer(
 private fun CodeAndMarkdownViewer(
     textFile: File,
     ext: String,
+    searchOpen: Boolean = false,
+    onCloseSearch: () -> Unit = {},
     onLoadedText: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val designExt = LocalDesignColors.current
     val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     var rawText by remember(textFile.absolutePath) { mutableStateOf("") }
+    var searchQuery by rememberSaveable(textFile.absolutePath) { mutableStateOf("") }
+    var activeMatchIdx by rememberSaveable(textFile.absolutePath) { mutableIntStateOf(0) }
+    var textLayout by remember(textFile.absolutePath) { mutableStateOf<TextLayoutResult?>(null) }
+    val scrollState = rememberScrollState()
+
+    BackHandler(enabled = searchOpen) {
+        onCloseSearch()
+    }
+
     LaunchedEffect(textFile.absolutePath) {
         val loaded = withContext(Dispatchers.IO) {
             val bytes = textFile.readBytes()
@@ -874,6 +942,47 @@ private fun CodeAndMarkdownViewer(
             highlightSourceCode(rawText, ext, isDark)
         }
     }
+
+    val effectiveQuery = if (searchOpen) searchQuery else ""
+    val matches = remember(highlighted.text, effectiveQuery) {
+        ContentHelpers.findTextMatchRanges(highlighted.text, effectiveQuery)
+    }
+    val safeMatchIdx = if (matches.isEmpty()) 0 else activeMatchIdx.coerceIn(0, matches.lastIndex)
+
+    val displayedText = remember(highlighted, matches, safeMatchIdx, isDark, primaryColor, onPrimaryColor) {
+        if (matches.isEmpty()) {
+            highlighted
+        } else {
+            val inactiveBg = if (isDark) Color(0xFF713F12) else Color(0xFFFEF08A)
+            val inactiveFg = if (isDark) Color(0xFFFEF9C3) else Color(0xFF0F172A)
+            buildAnnotatedString {
+                append(highlighted)
+                matches.forEachIndexed { idx, range ->
+                    val isActive = idx == safeMatchIdx
+                    addStyle(
+                        style = SpanStyle(
+                            background = if (isActive) primaryColor else inactiveBg,
+                            color = if (isActive) onPrimaryColor else inactiveFg,
+                            fontWeight = if (isActive) FontWeight.Bold else null,
+                        ),
+                        start = range.first,
+                        end = (range.last + 1).coerceAtMost(highlighted.length),
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(safeMatchIdx, matches, textLayout) {
+        val layout = textLayout ?: return@LaunchedEffect
+        val target = matches.getOrNull(safeMatchIdx) ?: return@LaunchedEffect
+        val len = layout.layoutInput.text.length
+        if (target.first in 0 until len) {
+            val topPx = layout.getBoundingBox(target.first).top
+            scrollState.animateScrollTo((topPx - 120f).toInt().coerceAtLeast(0))
+        }
+    }
+
     val langLabel = when (ext.lowercase()) {
         ".java" -> "Java"
         ".c", ".h" -> "C"
@@ -890,29 +999,165 @@ private fun CodeAndMarkdownViewer(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp),
     ) {
-        Text(
-            text = "$langLabel, ${rawText.lines().size} righe, ${ContentHelpers.formatBytes(textFile.length())}",
-            fontFamily = ArchivoFonts.body,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 12.dp),
-        )
+        if (searchOpen) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(designExt.tile)
+                        .padding(start = 16.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Trova nel testo",
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = {
+                                searchQuery = it
+                                activeMatchIdx = 0
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontFamily = ArchivoFonts.body,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            ),
+                            cursorBrush = SolidColor(primaryColor),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (searchQuery.isNotEmpty()) {
+                                searchQuery = ""
+                                activeMatchIdx = 0
+                            } else {
+                                onCloseSearch()
+                            }
+                        },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = if (searchQuery.isNotEmpty()) "Pulisci ricerca" else "Chiudi ricerca",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                if (searchQuery.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (matches.isEmpty()) "Nessun risultato" else "${safeMatchIdx + 1} di ${matches.size}",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.5.sp,
+                            color = if (matches.isEmpty()) designExt.err else primaryColor,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    if (matches.isNotEmpty()) {
+                                        activeMatchIdx = if (safeMatchIdx == 0) matches.lastIndex else safeMatchIdx - 1
+                                    }
+                                },
+                                enabled = matches.size > 1,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = "Risultato precedente",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (matches.size > 1) 1f else 0.35f),
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (matches.isNotEmpty()) {
+                                        activeMatchIdx = (safeMatchIdx + 1) % matches.size
+                                    }
+                                },
+                                enabled = matches.size > 1,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Risultato successivo",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (matches.size > 1) 1f else 0.35f),
+                                )
+                            }
+                            IconButton(
+                                onClick = onCloseSearch,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Chiudi ricerca",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(
+                text = "$langLabel, ${rawText.lines().size} righe, ${ContentHelpers.formatBytes(textFile.length())}",
+                fontFamily = ArchivoFonts.body,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .then(if (isMd) Modifier else Modifier.horizontalScroll(rememberScrollState()))
                 .padding(bottom = 32.dp),
         ) {
             Text(
-                text = highlighted,
+                text = displayedText,
                 fontFamily = if (isMd) ArchivoFonts.body else FontFamily.Monospace,
                 fontSize = if (isMd) 15.5.sp else 13.sp,
                 lineHeight = if (isMd) 24.sp else 21.sp,
                 color = MaterialTheme.colorScheme.onBackground,
+                onTextLayout = { textLayout = it },
             )
         }
     }

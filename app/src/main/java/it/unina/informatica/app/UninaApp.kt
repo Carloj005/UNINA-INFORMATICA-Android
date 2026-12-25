@@ -16,10 +16,16 @@ import it.unina.informatica.app.data.local.UninaDatabase
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
 import it.unina.informatica.app.data.remote.IssueGatewayClient
 import it.unina.informatica.app.data.remote.UninaApiClient
+import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.UninaRepository
 import it.unina.informatica.app.work.NotificationHelper
 import it.unina.informatica.app.work.SyncAndNotifyWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class AppContainer(app: Application) {
@@ -56,6 +62,15 @@ class UninaApp : Application() {
         runCatching { NotificationHelper.ensureChannels(this) }
         runCatching { registerDynamicShortcuts() }
         runCatching { scheduleBackgroundSync() }
+        cleanupTemporaryCachesAsync()
+    }
+
+    private fun cleanupTemporaryCachesAsync() {
+        val maxAgeMs = TimeUnit.HOURS.toMillis(24)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { ContentHelpers.cleanupStaleFiles(File(cacheDir, "exports"), maxAgeMs) }
+            runCatching { ContentHelpers.cleanupStaleFiles(File(cacheDir, "updates"), maxAgeMs) }
+        }
     }
 
     private fun registerDynamicShortcuts() {
