@@ -145,22 +145,33 @@ class AppChangelogTest {
         assertTrue(curated129.highlights.any { it.title.contains("ZIP", ignoreCase = true) })
         assertTrue(curated129.highlights.any { it.title.contains("preferenze", ignoreCase = true) })
 
-        val futureRemote = AppReleasePayload(
+        val curated130 = AppChangelog.forInstalledVersion(
             versionCode = 10300,
-            versionName = "1.3.0-beta",
+            versionName = "1.3.0-debug",
+        )
+        assertEquals("1.3.0", curated130.versionName)
+        assertEquals(4, curated130.highlights.size)
+        assertTrue(curated130.highlights.any { it.title.contains("presentazione", ignoreCase = true) })
+        assertTrue(curated130.highlights.any { it.title.contains("Google", ignoreCase = true) })
+        assertTrue(curated130.highlights.any { it.title.contains("Play Store", ignoreCase = true) })
+        assertTrue(curated130.highlights.any { it.title.contains("Flashcard", ignoreCase = true) })
+
+        val futureRemote = AppReleasePayload(
+            versionCode = 10400,
+            versionName = "1.4.0",
             notes = """
                 - **Ricerca vocale**: trova appunti più velocemente.
                 - **Notifiche smart**: avvisi personalizzati per esami.
                 ### Dettagli tecnici
-                - versionCode: `10300`
+                - versionCode: `10400`
             """.trimIndent(),
         )
         val fromRemote = AppChangelog.forInstalledVersion(
-            versionCode = 10300,
-            versionName = "1.3.0-beta",
+            versionCode = 10400,
+            versionName = "1.4.0",
             remoteRelease = futureRemote,
         )
-        assertEquals("1.3.0-beta", fromRemote.versionName)
+        assertEquals("1.4.0", fromRemote.versionName)
         assertEquals(2, fromRemote.highlights.size)
         assertEquals("Ricerca vocale", fromRemote.highlights[0].title)
 

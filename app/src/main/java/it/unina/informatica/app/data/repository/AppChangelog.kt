@@ -18,6 +18,29 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10300 to ReleaseChangelog(
+            versionCode = 10300,
+            versionName = "1.3.0",
+            subtitle = "Presentazione animata, login Google con Firebase gratuito, Flashcard contrassegnate in sviluppo e sicurezza Play Store",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Nuova presentazione animata e scelta account",
+                    detail = "Al primo avvio trovi una presentazione animata delle funzioni (sempre rivedibile da Impostazioni) e scegli subito tra Account Locale, Google Cloud gratuito o GitHub.",
+                ),
+                ChangelogHighlight(
+                    title = "Accesso con Google e sincronizzazione gratuita",
+                    detail = "Sincronizza libretto, corsi, appelli salvati e progressi sul cloud Firebase (piano gratuito) con ripristino automatico su nuovi telefoni ed eliminazione account e dati cloud in-app.",
+                ),
+                ChangelogHighlight(
+                    title = "Pronta per Google Play Store e Android 16",
+                    detail = "Aggiornata ad Android 16 (API 36), con versione dedicata per Play Store, informativa privacy integrata in Impostazioni e controlli di sicurezza rafforzati su allegati, backup e gateway.",
+                ),
+                ChangelogHighlight(
+                    title = "Flashcard contrassegnate come funzione in sviluppo",
+                    detail = "La sezione Flashcard / Quiz orale è ora chiaramente etichettata come in via di sviluppo su Hub, schede corso, presentazione e schermata quiz.",
+                ),
+            ),
+        ),
         10209 to ReleaseChangelog(
             versionCode = 10209,
             versionName = "1.2.9-beta",

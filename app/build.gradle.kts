@@ -26,8 +26,8 @@ android {
         applicationId = "it.unina.informatica.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10209
-        versionName = "1.2.9-beta"
+        versionCode = 10300
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -76,7 +76,7 @@ android {
         create("github") {
             dimension = "distribution"
             buildConfigField("Boolean", "ENABLE_SELF_UPDATE", "true")
-            buildConfigField("Boolean", "IS_BETA", "true")
+            buildConfigField("Boolean", "IS_BETA", "false")
         }
     }
 

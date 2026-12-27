@@ -1,4 +1,15 @@
 {
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "UNINA Informatica",
+        "supportEmail": "carlodegregorio05@gmail.com",
+        "authorizedRedirectUris": [
+          "https://unina-informatica-c005.firebaseapp.com/__/auth/handler"
+        ]
+      }
+    }
+  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
