@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -44,6 +45,10 @@ class PreferencesStore(private val context: Context) {
         val PDF_DARK_MODE = booleanPreferencesKey("pdf_dark_mode")
         val GITHUB_USERNAME = stringPreferencesKey("github_username")
         val BACKUP_GIST_ID = stringPreferencesKey("backup_gist_id")
+        val GOOGLE_EMAIL = stringPreferencesKey("google_email")
+        val GOOGLE_DISPLAY_NAME = stringPreferencesKey("google_display_name")
+        val LAST_CLOUD_SYNC_AT_MS = longPreferencesKey("last_cloud_sync_at_ms")
+        val INTRO_SEEN = booleanPreferencesKey("intro_seen")
         val BETA_BANNER_DISMISSED = booleanPreferencesKey("beta_banner_dismissed")
         val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         val LAST_NOTIFIED_RELEASE_CODE = intPreferencesKey("last_notified_release_code")
@@ -91,6 +96,10 @@ class PreferencesStore(private val context: Context) {
             pdfDarkMode = prefs[Keys.PDF_DARK_MODE] ?: false,
             githubUsername = prefs[Keys.GITHUB_USERNAME] ?: "",
             backupGistId = prefs[Keys.BACKUP_GIST_ID] ?: "",
+            googleEmail = prefs[Keys.GOOGLE_EMAIL] ?: "",
+            googleDisplayName = prefs[Keys.GOOGLE_DISPLAY_NAME] ?: "",
+            lastCloudSyncAtMs = prefs[Keys.LAST_CLOUD_SYNC_AT_MS] ?: 0L,
+            introSeen = prefs[Keys.INTRO_SEEN] ?: false,
             betaBannerDismissed = prefs[Keys.BETA_BANNER_DISMISSED] ?: false,
             lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0,
         )
@@ -111,6 +120,10 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.PDF_DARK_MODE] = profile.pdfDarkMode
             prefs[Keys.GITHUB_USERNAME] = profile.githubUsername
             prefs[Keys.BACKUP_GIST_ID] = profile.backupGistId
+            prefs[Keys.GOOGLE_EMAIL] = profile.googleEmail
+            prefs[Keys.GOOGLE_DISPLAY_NAME] = profile.googleDisplayName
+            prefs[Keys.LAST_CLOUD_SYNC_AT_MS] = profile.lastCloudSyncAtMs
+            prefs[Keys.INTRO_SEEN] = profile.introSeen
             prefs[Keys.BETA_BANNER_DISMISSED] = profile.betaBannerDismissed
             prefs[Keys.LAST_SEEN_VERSION_CODE] = profile.lastSeenVersionCode
         }

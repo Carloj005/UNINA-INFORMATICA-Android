@@ -38,6 +38,10 @@
 }
 -keep class it.unina.informatica.app.**$$serializer { *; }
 
+# AndroidX Credential Manager & Google Identity Services
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
 # Optional desktop/JP2 classes referenced by pdfbox-android
 -dontwarn org.bouncycastle.**
 -dontwarn java.awt.**

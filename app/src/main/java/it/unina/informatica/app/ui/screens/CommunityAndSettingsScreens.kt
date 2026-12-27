@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Campaign
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Flag
@@ -51,13 +53,16 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +95,7 @@ import it.unina.informatica.app.data.remote.IssueSubmissionDraft
 import it.unina.informatica.app.data.remote.SelectedAttachment
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.ui.ApkDownloadState
+import it.unina.informatica.app.ui.GoogleCloudState
 import it.unina.informatica.app.ui.IssueSubmitState
 import it.unina.informatica.app.ui.components.SystemIntents
 import it.unina.informatica.app.ui.components.UninaDivider
@@ -1169,6 +1175,7 @@ fun SettingsScreen(
     profile: UserProfile,
     appRelease: AppReleasePayload,
     apkDownload: ApkDownloadState,
+    googleCloudState: GoogleCloudState,
     isGithubLoggedIn: Boolean,
     devicePrompt: DeviceCodePrompt?,
     oauthMessage: String?,
@@ -1177,6 +1184,11 @@ fun SettingsScreen(
     onSetDynamicColor: (Boolean) -> Unit,
     onSetAmoledDark: (Boolean) -> Unit,
     onUpdateNotifPrefs: (enabled: Boolean?, newFiles: Boolean?, exams: Boolean?, dieti: Boolean?) -> Unit,
+    onSignInGoogle: () -> Unit,
+    onSyncGoogleCloud: () -> Unit,
+    onRestoreGoogleCloud: () -> Unit,
+    onSignOutGoogle: () -> Unit,
+    onDeleteGoogleAccount: () -> Unit,
     onStartGithubLogin: (customClientId: String) -> Unit,
     onDisconnectGithub: () -> Unit,
     onSyncGist: () -> Unit,
@@ -1192,6 +1204,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val ext = LocalDesignColors.current
     var customClientId by rememberSaveable { mutableStateOf("") }
+    var showDeleteGoogleDialog by rememberSaveable { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -1352,6 +1365,159 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Download,
                         onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
                         modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // ACCOUNT GOOGLE (Cloud gratuito Firebase Spark + Eliminazione account Play Store)
+            item {
+                Spacer(Modifier.height(28.dp))
+                UninaSectionHeader(title = "Account Google · Cloud")
+                Text(
+                    text = "Sincronizza gratis libretto, corsi e progressi su Firebase Spark, senza costi.",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                if (googleCloudState.isSignedIn) {
+                    val accountTitle = googleCloudState.displayName.ifBlank {
+                        googleCloudState.email.ifBlank { "Account Google" }
+                    }
+                    Text(
+                        text = "Connesso come $accountTitle",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.5.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    if (googleCloudState.email.isNotBlank() && googleCloudState.email != accountTitle) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = googleCloudState.email,
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 13.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (googleCloudState.lastSyncAtMs > 0L) {
+                        val formattedSync = remember(googleCloudState.lastSyncAtMs) {
+                            java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.ITALIAN)
+                                .format(java.util.Date(googleCloudState.lastSyncAtMs))
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Ultimo sync: $formattedSync",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        UninaPillButton(
+                            text = "Salva su Cloud",
+                            icon = Icons.Rounded.CloudUpload,
+                            primary = true,
+                            enabled = !googleCloudState.busy,
+                            onClick = onSyncGoogleCloud,
+                            modifier = Modifier.weight(1f),
+                        )
+                        UninaPillButton(
+                            text = "Ripristina",
+                            icon = Icons.Rounded.CloudDownload,
+                            enabled = !googleCloudState.busy,
+                            onClick = onRestoreGoogleCloud,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    UninaPillButton(
+                        text = "Disconnetti Google",
+                        enabled = !googleCloudState.busy,
+                        onClick = onSignOutGoogle,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .clip(RoundedCornerShape(27.dp))
+                            .background(ext.err.copy(alpha = if (googleCloudState.busy) 0.06f else 0.12f))
+                            .clickable(
+                                enabled = !googleCloudState.busy,
+                                role = Role.Button,
+                                onClick = { showDeleteGoogleDialog = true },
+                            )
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteForever,
+                            contentDescription = null,
+                            tint = ext.err.copy(alpha = if (googleCloudState.busy) 0.45f else 1f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Elimina account e dati cloud",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ext.err.copy(alpha = if (googleCloudState.busy) 0.45f else 1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    if (!googleCloudState.isConfigured) {
+                        Text(
+                            text = "Configurazione Firebase non presente in questa build.",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 13.5.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(ext.tile)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    UninaPillButton(
+                        text = if (googleCloudState.busy) "Accesso in corso..." else "Accedi con Google",
+                        icon = Icons.Rounded.AccountCircle,
+                        primary = googleCloudState.isConfigured,
+                        enabled = googleCloudState.isConfigured && !googleCloudState.busy,
+                        onClick = onSignInGoogle,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                googleCloudState.message?.let { msg ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = msg,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                googleCloudState.error?.let { errMsg ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = errMsg,
+                        fontFamily = ArchivoFonts.body,
+                        fontSize = 14.sp,
+                        color = ext.err,
                     )
                 }
             }
@@ -1622,6 +1788,47 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteGoogleDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteGoogleDialog = false },
+            title = {
+                Text(
+                    text = "Elimina account e dati cloud",
+                    fontFamily = ArchivoFonts.displayWide,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Questa azione elimina definitivamente il backup salvato su Firebase Cloud e scollega l'account Google associato all'app. I dati locali sul dispositivo non verranno toccati.",
+                    fontFamily = ArchivoFonts.body,
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteGoogleDialog = false
+                        onDeleteGoogleAccount()
+                    },
+                ) {
+                    Text(
+                        text = "Elimina definitivamente",
+                        fontFamily = ArchivoFonts.body,
+                        fontWeight = FontWeight.Bold,
+                        color = ext.err,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteGoogleDialog = false }) {
+                    Text("Annulla", fontFamily = ArchivoFonts.body)
+                }
+            },
+        )
     }
 }
 

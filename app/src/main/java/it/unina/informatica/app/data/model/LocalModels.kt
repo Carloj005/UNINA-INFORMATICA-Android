@@ -29,6 +29,10 @@ data class UserProfile(
     val pdfDarkMode: Boolean = false,
     val githubUsername: String = "",
     val backupGistId: String = "",
+    val googleEmail: String = "",
+    val googleDisplayName: String = "",
+    val lastCloudSyncAtMs: Long = 0L,
+    val introSeen: Boolean = false,
     val betaBannerDismissed: Boolean = false,
     val lastSeenVersionCode: Int = 0,
 )

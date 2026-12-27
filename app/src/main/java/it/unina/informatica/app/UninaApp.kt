@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import it.unina.informatica.app.data.local.PreferencesStore
 import it.unina.informatica.app.data.local.SecureTokenStore
 import it.unina.informatica.app.data.local.UninaDatabase
+import it.unina.informatica.app.data.remote.FirebaseCloudService
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
 import it.unina.informatica.app.data.remote.IssueGatewayClient
 import it.unina.informatica.app.data.remote.UninaApiClient
@@ -41,6 +42,7 @@ class AppContainer(app: Application) {
     val apiClient: UninaApiClient = UninaApiClient()
     val githubOAuth: GitHubOAuthClient = GitHubOAuthClient(json)
     val issueGateway: IssueGatewayClient = IssueGatewayClient(json)
+    val firebaseCloud: FirebaseCloudService = FirebaseCloudService()
     val repository: UninaRepository = UninaRepository(
         context = app,
         db = database,

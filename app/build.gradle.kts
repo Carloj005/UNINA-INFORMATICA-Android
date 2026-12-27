@@ -165,7 +165,27 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.pdfbox.android)
 
+    // Firebase Auth + Cloud Firestore (Spark Free Tier) & AndroidX Credential Manager
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+
     testImplementation(libs.junit)
+}
+
+// Applica il plugin Google Services solo quando google-services.json è presente,
+// mantenendo build e CI verdi anche in ambienti locali / open-source senza segreti Firebase.
+val hasGoogleServicesConfig = listOf(
+    file("google-services.json"),
+    file("src/play/google-services.json"),
+    file("src/github/google-services.json"),
+).any { it.exists() }
+if (hasGoogleServicesConfig) {
+    apply(plugin = "com.google.gms.google-services")
 }

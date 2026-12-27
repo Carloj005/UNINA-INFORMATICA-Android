@@ -491,8 +491,12 @@ class UninaRepository(
         prefs.saveProfile(
             snap.profile.copy(
                 onboardingDone = true,
+                introSeen = currentProfile.introSeen || snap.profile.introSeen,
                 githubUsername = currentProfile.githubUsername.ifBlank { snap.profile.githubUsername },
                 backupGistId = currentProfile.backupGistId.ifBlank { snap.profile.backupGistId },
+                googleEmail = currentProfile.googleEmail.ifBlank { snap.profile.googleEmail },
+                googleDisplayName = currentProfile.googleDisplayName.ifBlank { snap.profile.googleDisplayName },
+                lastCloudSyncAtMs = maxOf(currentProfile.lastCloudSyncAtMs, snap.profile.lastCloudSyncAtMs),
                 lastSeenVersionCode = maxOf(currentProfile.lastSeenVersionCode, snap.profile.lastSeenVersionCode),
             )
         )

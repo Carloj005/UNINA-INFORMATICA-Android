@@ -31,6 +31,10 @@ class PreferencesStoreTest {
             pdfDarkMode = true,
             githubUsername = "student_unina",
             backupGistId = "gist-abc123",
+            googleEmail = "studente@studenti.unina.it",
+            googleDisplayName = "Mario Rossi",
+            lastCloudSyncAtMs = 1_798_370_000_000L,
+            introSeen = true,
             betaBannerDismissed = true,
             lastSeenVersionCode = 10209,
         )

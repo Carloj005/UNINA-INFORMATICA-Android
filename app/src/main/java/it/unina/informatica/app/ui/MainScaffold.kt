@@ -116,6 +116,7 @@ fun MainAppHost(vm: AppStateViewModel) {
     val pomodoro by vm.pomodoro.collectAsState()
     val devicePrompt by vm.devicePrompt.collectAsState()
     val oauthMessage by vm.oauthMessage.collectAsState()
+    val googleCloudState by vm.googleCloudState.collectAsState()
     val apkDownload by vm.apkDownload.collectAsState()
     val issueSubmitState by vm.issueSubmitState.collectAsState()
     val pendingShare by vm.pendingShare.collectAsState()
@@ -678,6 +679,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             profile = profile,
                             appRelease = appRelease,
                             apkDownload = apkDownload,
+                            googleCloudState = googleCloudState,
                             isGithubLoggedIn = vm.isGithubLoggedIn(),
                             devicePrompt = devicePrompt,
                             oauthMessage = oauthMessage,
@@ -686,6 +688,11 @@ fun MainAppHost(vm: AppStateViewModel) {
                             onSetDynamicColor = vm::setDynamicColor,
                             onSetAmoledDark = vm::setAmoledDark,
                             onUpdateNotifPrefs = vm::updateNotificationPrefs,
+                            onSignInGoogle = { vm.signInWithGoogle(context) },
+                            onSyncGoogleCloud = vm::syncBackupToFirebase,
+                            onRestoreGoogleCloud = vm::restoreBackupFromFirebase,
+                            onSignOutGoogle = vm::signOutGoogle,
+                            onDeleteGoogleAccount = vm::deleteGoogleAccountAndData,
                             onStartGithubLogin = vm::startGithubDeviceFlow,
                             onDisconnectGithub = vm::disconnectGithub,
                             onSyncGist = vm::syncBackupToGist,

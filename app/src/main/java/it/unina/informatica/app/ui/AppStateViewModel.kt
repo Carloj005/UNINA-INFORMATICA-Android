@@ -27,7 +27,9 @@ import it.unina.informatica.app.data.model.GraduationRulesPayload
 import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.ThemeMode
 import it.unina.informatica.app.data.model.UserProfile
+import it.unina.informatica.app.data.remote.FirebaseCloudService
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
+import it.unina.informatica.app.data.remote.GoogleSignInCancelledException
 import it.unina.informatica.app.data.remote.IssueGatewayClient
 import it.unina.informatica.app.data.remote.IssueSubmissionDraft
 import it.unina.informatica.app.data.remote.IssueSubmissionResult
@@ -80,6 +82,17 @@ data class IssueSubmitState(
     val error: String? = null,
 )
 
+data class GoogleCloudState(
+    val isConfigured: Boolean = false,
+    val isSignedIn: Boolean = false,
+    val email: String = "",
+    val displayName: String = "",
+    val lastSyncAtMs: Long = 0L,
+    val busy: Boolean = false,
+    val message: String? = null,
+    val error: String? = null,
+)
+
 sealed interface OverlayRoute {
     data class CourseDetail(val course: CourseDto) : OverlayRoute
     data class FileViewer(val file: CatalogFile, val initialPage: Int? = null) : OverlayRoute
@@ -106,15 +119,30 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     private val app = application as UninaApp
     val repo = app.container.repository
     val issueGateway: IssueGatewayClient = app.container.issueGateway
+    val firebaseCloud: FirebaseCloudService = app.container.firebaseCloud
 
     private val _profileLoaded = MutableStateFlow(false)
     val profileLoaded: StateFlow<Boolean> = _profileLoaded.asStateFlow()
+
+    private val _googleCloudState = MutableStateFlow(readInitialGoogleCloudState())
+    val googleCloudState: StateFlow<GoogleCloudState> = _googleCloudState.asStateFlow()
 
     private val _issueSubmitState = MutableStateFlow(IssueSubmitState())
     val issueSubmitState: StateFlow<IssueSubmitState> = _issueSubmitState.asStateFlow()
 
     private val _overlayStack = MutableStateFlow<List<OverlayRoute>>(emptyList())
     val overlayStack: StateFlow<List<OverlayRoute>> = _overlayStack.asStateFlow()
+
+    private fun readInitialGoogleCloudState(): GoogleCloudState {
+        val configured = firebaseCloud.isConfigured(app)
+        val account = if (configured) firebaseCloud.currentAccount(app) else null
+        return GoogleCloudState(
+            isConfigured = configured,
+            isSignedIn = account != null,
+            email = account?.email.orEmpty(),
+            displayName = account?.displayName.orEmpty(),
+        )
+    }
 
     fun pushOverlay(route: OverlayRoute) {
         _overlayStack.value = _overlayStack.value + route
@@ -135,7 +163,17 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     }
 
     val profile: StateFlow<UserProfile> = repo.prefs.profileFlow
-        .onEach { _profileLoaded.value = true }
+        .onEach { p ->
+            _profileLoaded.value = true
+            val cur = _googleCloudState.value
+            if (cur.isSignedIn && p.lastCloudSyncAtMs != cur.lastSyncAtMs) {
+                _googleCloudState.value = cur.copy(
+                    email = cur.email.ifBlank { p.googleEmail },
+                    displayName = cur.displayName.ifBlank { p.googleDisplayName },
+                    lastSyncAtMs = p.lastCloudSyncAtMs,
+                )
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserProfile())
 
     val catalogPayload: StateFlow<CatalogPayload> = repo.catalogPayloadFlow
@@ -222,6 +260,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     private var pomodoroJob: Job? = null
     private var searchJob: Job? = null
     private var oauthPollJob: Job? = null
+    private var cloudAutoSyncJob: Job? = null
 
     init {
         refreshAll(force = false)
@@ -296,6 +335,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             refreshWidgets()
+            scheduleCloudAutoSync()
         }
     }
 
@@ -315,6 +355,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repo.prefs.updateProfile { it.copy(year = year, channel = channel) }
             refreshWidgets()
+            scheduleCloudAutoSync()
         }
     }
 
@@ -325,6 +366,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                 p.copy(pinnedCourses = next)
             }
             refreshWidgets()
+            scheduleCloudAutoSync()
         }
     }
 
@@ -335,6 +377,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                 p.copy(savedExamIds = next)
             }
             refreshWidgets()
+            scheduleCloudAutoSync()
         }
     }
 
@@ -474,11 +517,15 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
     fun saveExamGrade(courseName: String, cfu: Int, grade: Int, dateIso: String, isElective: Boolean) {
         viewModelScope.launch {
             repo.upsertExamRecord(courseName, cfu, grade, dateIso, isElective)
+            scheduleCloudAutoSync()
         }
     }
 
     fun removeExamGrade(courseName: String) {
-        viewModelScope.launch { repo.deleteExamRecord(courseName) }
+        viewModelScope.launch {
+            repo.deleteExamRecord(courseName)
+            scheduleCloudAutoSync()
+        }
     }
 
     fun setFlashcardMastered(cardId: String, courseName: String, mastered: Boolean) {
@@ -837,6 +884,281 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
                 refreshWidgets()
             }.onFailure { err ->
                 _statusBanner.value = "Errore import backup: ${err.message}"
+            }
+        }
+    }
+
+    // Firebase Auth (Google) + Cloud Firestore Spark Free Tier (1 doc users/{uid})
+    private fun scheduleCloudAutoSync() {
+        if (!firebaseCloud.isConfigured(app) || firebaseCloud.currentAccount(app) == null) return
+        cloudAutoSyncJob?.cancel()
+        cloudAutoSyncJob = viewModelScope.launch {
+            delay(20_000L)
+            if (!firebaseCloud.isConfigured(app) || firebaseCloud.currentAccount(app) == null) return@launch
+            runCatching {
+                val backupJson = repo.exportBackupJson()
+                firebaseCloud.uploadBackup(app, backupJson, BuildConfig.VERSION_CODE).getOrThrow()
+            }.onSuccess { syncedAtMs ->
+                repo.prefs.updateProfile { it.copy(lastCloudSyncAtMs = syncedAtMs) }
+                _googleCloudState.value = _googleCloudState.value.copy(lastSyncAtMs = syncedAtMs)
+            }
+        }
+    }
+
+    fun signInWithGoogle(
+        activityContext: Context,
+        onCompleted: ((restoredExistingBackup: Boolean) -> Unit)? = null,
+    ) {
+        if (_googleCloudState.value.busy) return
+        if (!firebaseCloud.isConfigured(app)) {
+            _googleCloudState.value = _googleCloudState.value.copy(
+                isConfigured = false,
+                busy = false,
+                message = null,
+                error = "Configurazione Firebase non presente in questa build.",
+            )
+            return
+        }
+        viewModelScope.launch {
+            _googleCloudState.value = _googleCloudState.value.copy(
+                isConfigured = true,
+                busy = true,
+                message = "Accesso con Google...",
+                error = null,
+            )
+            val signInRes = firebaseCloud.signInWithGoogle(activityContext)
+            if (signInRes.isFailure) {
+                val err = signInRes.exceptionOrNull()
+                val isCancelled = err is GoogleSignInCancelledException
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    message = null,
+                    error = if (isCancelled) null else (err?.message ?: "Accesso Google non riuscito."),
+                )
+                return@launch
+            }
+            val account = signInRes.getOrThrow()
+            repo.prefs.updateProfile {
+                it.copy(
+                    googleEmail = account.email,
+                    googleDisplayName = account.displayName,
+                )
+            }
+            _googleCloudState.value = _googleCloudState.value.copy(
+                isSignedIn = true,
+                email = account.email,
+                displayName = account.displayName,
+                message = "Verifica backup sul cloud...",
+                error = null,
+            )
+
+            val downloadRes = firebaseCloud.downloadBackup(app)
+            if (downloadRes.isFailure) {
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    message = null,
+                    error = "Connesso, ma lettura cloud non riuscita: ${downloadRes.exceptionOrNull()?.message ?: "riprova."}",
+                )
+                onCompleted?.invoke(false)
+                return@launch
+            }
+
+            val remoteJson = downloadRes.getOrNull()
+            if (!remoteJson.isNullOrBlank()) {
+                runCatching {
+                    repo.importBackupJson(remoteJson)
+                    val nowMs = System.currentTimeMillis()
+                    repo.prefs.updateProfile {
+                        it.copy(
+                            googleEmail = account.email,
+                            googleDisplayName = account.displayName,
+                            lastCloudSyncAtMs = nowMs,
+                        )
+                    }
+                    nowMs
+                }.onSuccess { nowMs ->
+                    refreshWidgets()
+                    _googleCloudState.value = _googleCloudState.value.copy(
+                        busy = false,
+                        lastSyncAtMs = nowMs,
+                        message = "Connesso! Profilo, libretto e progressi ripristinati dal cloud.",
+                        error = null,
+                    )
+                    onCompleted?.invoke(true)
+                }.onFailure { err ->
+                    _googleCloudState.value = _googleCloudState.value.copy(
+                        busy = false,
+                        message = null,
+                        error = "Backup cloud non ripristinabile: ${err.message ?: "formato non valido."}",
+                    )
+                    onCompleted?.invoke(false)
+                }
+            } else {
+                val uploadRes = runCatching {
+                    val localJson = repo.exportBackupJson()
+                    firebaseCloud.uploadBackup(app, localJson, BuildConfig.VERSION_CODE).getOrThrow()
+                }
+                uploadRes.onSuccess { syncedAtMs ->
+                    repo.prefs.updateProfile { it.copy(lastCloudSyncAtMs = syncedAtMs) }
+                    _googleCloudState.value = _googleCloudState.value.copy(
+                        busy = false,
+                        lastSyncAtMs = syncedAtMs,
+                        message = "Connesso! Backup iniziale salvato su Firebase Cloud.",
+                        error = null,
+                    )
+                }.onFailure { err ->
+                    _googleCloudState.value = _googleCloudState.value.copy(
+                        busy = false,
+                        message = null,
+                        error = "Connesso, ma primo salvataggio cloud fallito: ${err.message ?: "riprova."}",
+                    )
+                }
+                onCompleted?.invoke(false)
+            }
+        }
+    }
+
+    fun syncBackupToFirebase() {
+        if (_googleCloudState.value.busy) return
+        if (!firebaseCloud.isConfigured(app) || firebaseCloud.currentAccount(app) == null) {
+            _googleCloudState.value = _googleCloudState.value.copy(
+                error = "Accedi prima con Google per salvare su Cloud.",
+                message = null,
+            )
+            return
+        }
+        viewModelScope.launch {
+            _googleCloudState.value = _googleCloudState.value.copy(
+                busy = true,
+                message = "Salvataggio su Firebase Cloud...",
+                error = null,
+            )
+            runCatching {
+                val backupJson = repo.exportBackupJson()
+                firebaseCloud.uploadBackup(app, backupJson, BuildConfig.VERSION_CODE).getOrThrow()
+            }.onSuccess { syncedAtMs ->
+                repo.prefs.updateProfile { it.copy(lastCloudSyncAtMs = syncedAtMs) }
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    lastSyncAtMs = syncedAtMs,
+                    message = "Backup salvato su Firebase Cloud!",
+                    error = null,
+                )
+            }.onFailure { err ->
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    message = null,
+                    error = "Errore salvataggio cloud: ${err.message ?: "riprova."}",
+                )
+            }
+        }
+    }
+
+    fun restoreBackupFromFirebase() {
+        if (_googleCloudState.value.busy) return
+        if (!firebaseCloud.isConfigured(app) || firebaseCloud.currentAccount(app) == null) {
+            _googleCloudState.value = _googleCloudState.value.copy(
+                error = "Accedi prima con Google.",
+                message = null,
+            )
+            return
+        }
+        viewModelScope.launch {
+            _googleCloudState.value = _googleCloudState.value.copy(
+                busy = true,
+                message = "Ripristino da Firebase Cloud...",
+                error = null,
+            )
+            val res = firebaseCloud.downloadBackup(app)
+            if (res.isFailure) {
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    message = null,
+                    error = "Errore lettura cloud: ${res.exceptionOrNull()?.message ?: "riprova."}",
+                )
+                return@launch
+            }
+            val remoteJson = res.getOrNull()
+            if (remoteJson.isNullOrBlank()) {
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    message = "Nessun backup trovato sul tuo account Google.",
+                    error = null,
+                )
+                return@launch
+            }
+            runCatching {
+                repo.importBackupJson(remoteJson)
+                val nowMs = System.currentTimeMillis()
+                repo.prefs.updateProfile { it.copy(lastCloudSyncAtMs = nowMs) }
+                nowMs
+            }.onSuccess { nowMs ->
+                refreshWidgets()
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    lastSyncAtMs = nowMs,
+                    message = "Profilo, libretto e progressi ripristinati dal cloud!",
+                    error = null,
+                )
+            }.onFailure { err ->
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    message = null,
+                    error = "Errore ripristino cloud: ${err.message ?: "formato non valido."}",
+                )
+            }
+        }
+    }
+
+    fun signOutGoogle() {
+        cloudAutoSyncJob?.cancel()
+        viewModelScope.launch {
+            firebaseCloud.signOut(app)
+            repo.prefs.updateProfile {
+                it.copy(
+                    googleEmail = "",
+                    googleDisplayName = "",
+                    lastCloudSyncAtMs = 0L,
+                )
+            }
+            _googleCloudState.value = GoogleCloudState(
+                isConfigured = firebaseCloud.isConfigured(app),
+                isSignedIn = false,
+                message = "Account Google disconnesso.",
+            )
+        }
+    }
+
+    fun deleteGoogleAccountAndData() {
+        if (_googleCloudState.value.busy) return
+        cloudAutoSyncJob?.cancel()
+        viewModelScope.launch {
+            _googleCloudState.value = _googleCloudState.value.copy(
+                busy = true,
+                message = "Eliminazione account e dati cloud...",
+                error = null,
+            )
+            val res = firebaseCloud.deleteAccountAndCloudData(app)
+            res.onSuccess {
+                repo.prefs.updateProfile {
+                    it.copy(
+                        googleEmail = "",
+                        googleDisplayName = "",
+                        lastCloudSyncAtMs = 0L,
+                    )
+                }
+                _googleCloudState.value = GoogleCloudState(
+                    isConfigured = firebaseCloud.isConfigured(app),
+                    isSignedIn = false,
+                    message = "Account Google e dati cloud eliminati definitivamente.",
+                )
+                _statusBanner.value = "Account Google e dati cloud eliminati."
+            }.onFailure { err ->
+                _googleCloudState.value = _googleCloudState.value.copy(
+                    busy = false,
+                    message = null,
+                    error = err.message ?: "Eliminazione account non riuscita.",
+                )
             }
         }
     }

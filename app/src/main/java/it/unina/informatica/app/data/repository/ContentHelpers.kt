@@ -1264,6 +1264,9 @@ object ContentHelpers {
                 .toSet(),
             githubUsername = snapshot.profile.githubUsername.trim(),
             backupGistId = snapshot.profile.backupGistId.trim(),
+            googleEmail = snapshot.profile.googleEmail.trim().take(160),
+            googleDisplayName = snapshot.profile.googleDisplayName.trim().take(120),
+            lastCloudSyncAtMs = snapshot.profile.lastCloudSyncAtMs.coerceAtLeast(0L),
         )
 
         val cleanExams = snapshot.exams
