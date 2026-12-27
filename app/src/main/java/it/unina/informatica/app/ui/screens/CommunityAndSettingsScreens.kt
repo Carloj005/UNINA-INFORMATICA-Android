@@ -1198,6 +1198,7 @@ fun SettingsScreen(
     onInstallUpdate: () -> Unit,
     onOpenInstalledChangelog: () -> Unit,
     onPreviewUpdateChangelog: () -> Unit,
+    onOpenIntroReplay: () -> Unit,
     onOpenBetaFeedback: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1658,6 +1659,31 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = "Novità di questa versione",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.5.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    UninaDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenIntroReplay)
+                            .padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Rivedi presentazione app",
                             fontFamily = ArchivoFonts.body,
                             fontWeight = FontWeight.Medium,
                             fontSize = 15.5.sp,

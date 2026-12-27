@@ -113,6 +113,7 @@ sealed interface OverlayRoute {
     ) : OverlayRoute
     data object Status : OverlayRoute
     data object Settings : OverlayRoute
+    data object IntroReplay : OverlayRoute
 }
 
 class AppStateViewModel(application: Application) : AndroidViewModel(application) {
@@ -323,11 +324,20 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun markIntroSeen() {
+        viewModelScope.launch {
+            repo.prefs.updateProfile { p ->
+                if (p.introSeen) p else p.copy(introSeen = true)
+            }
+        }
+    }
+
     fun completeOnboarding(year: Int, channel: String, pinned: Set<String>) {
         viewModelScope.launch {
             repo.prefs.updateProfile {
                 it.copy(
                     onboardingDone = true,
+                    introSeen = true,
                     year = year,
                     channel = channel,
                     pinnedCourses = pinned,

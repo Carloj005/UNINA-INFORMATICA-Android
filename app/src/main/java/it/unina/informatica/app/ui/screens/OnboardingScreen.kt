@@ -1,5 +1,6 @@
 package it.unina.informatica.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -62,8 +67,12 @@ fun OnboardingScreen(
     courses: List<CourseDto>,
     isSyncing: Boolean = false,
     onRetrySync: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     onFinish: (year: Int, channel: String, pinned: Set<String>) -> Unit,
 ) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
     val ext = LocalDesignColors.current
     val isDark = LocalIsDarkTheme.current
     val scrollState = rememberScrollState()
@@ -140,8 +149,29 @@ fun OnboardingScreen(
                     .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
                     .background(ext.deep)
                     .statusBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 30.dp),
+                    .padding(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = if (onBack != null) 12.dp else 28.dp,
+                        bottom = 30.dp,
+                    ),
             ) {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Indietro",
+                            tint = Color.White,
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
                 Text(
                     text = "UNINA Informatica",
                     fontFamily = ArchivoFonts.displayWide,
@@ -152,7 +182,7 @@ fun OnboardingScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Tre risposte e trovi già pronti il tuo orario e i tuoi appelli. Resta tutto sul telefono.",
+                    text = "Tre risposte e trovi già pronti il tuo orario e i tuoi appelli. Puoi cambiarli quando vuoi.",
                     fontFamily = ArchivoFonts.body,
                     fontWeight = FontWeight.Medium,
                     fontSize = 15.5.sp,

@@ -66,10 +66,11 @@ import it.unina.informatica.app.ui.screens.CourseDetailScreen
 import it.unina.informatica.app.ui.screens.CoursesScreen
 import it.unina.informatica.app.ui.screens.ExamPathScreen
 import it.unina.informatica.app.ui.screens.FileViewerScreen
+import it.unina.informatica.app.ui.screens.FirstRunFlowScreen
 import it.unina.informatica.app.ui.screens.FlashcardsScreen
 import it.unina.informatica.app.ui.screens.HomeScreen
 import it.unina.informatica.app.ui.screens.HubScreen
-import it.unina.informatica.app.ui.screens.OnboardingScreen
+import it.unina.informatica.app.ui.screens.IntroShowcaseStep
 import it.unina.informatica.app.ui.screens.PomodoroScreen
 import it.unina.informatica.app.ui.screens.ServicesStatusScreen
 import it.unina.informatica.app.ui.screens.SettingsScreen
@@ -287,11 +288,21 @@ fun MainAppHost(vm: AppStateViewModel) {
     }
 
     if (!profile.onboardingDone) {
-        OnboardingScreen(
+        FirstRunFlowScreen(
+            initialIntroSeen = profile.introSeen,
             courses = catalog.courses,
             isSyncing = isSyncing,
+            googleCloudState = googleCloudState,
+            isGithubLoggedIn = vm.isGithubLoggedIn(),
+            githubUsername = profile.githubUsername,
+            devicePrompt = devicePrompt,
+            oauthMessage = oauthMessage,
+            onMarkIntroSeen = vm::markIntroSeen,
+            onSignInWithGoogle = { onCompleted -> vm.signInWithGoogle(context, onCompleted) },
+            onStartGithubLogin = vm::startGithubDeviceFlow,
+            onRestoreGithubGist = vm::restoreBackupFromGist,
             onRetrySync = { vm.refreshAll(force = true) },
-            onFinish = { year, channel, pinned ->
+            onFinishAcademic = { year, channel, pinned ->
                 vm.completeOnboarding(year, channel, pinned)
             },
         )
@@ -489,10 +500,13 @@ fun MainAppHost(vm: AppStateViewModel) {
 
         val currentOverlay = overlayStack.lastOrNull()
         if (currentOverlay != null) {
-            val needsStatusBarPadding = currentOverlay !is OverlayRoute.CourseDetail && currentOverlay !is OverlayRoute.FileViewer
+            val needsStatusBarPadding = currentOverlay !is OverlayRoute.CourseDetail &&
+                currentOverlay !is OverlayRoute.FileViewer &&
+                currentOverlay !is OverlayRoute.IntroReplay
             val needsNavBarPadding = currentOverlay !is OverlayRoute.CourseDetail &&
                 currentOverlay !is OverlayRoute.FileViewer &&
-                currentOverlay !is OverlayRoute.Flashcards
+                currentOverlay !is OverlayRoute.Flashcards &&
+                currentOverlay !is OverlayRoute.IntroReplay
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
@@ -712,8 +726,16 @@ fun MainAppHost(vm: AppStateViewModel) {
                                 manualChangelog = AppChangelog.forAvailableUpdate(appRelease)
                                 manualChangelogIsUpdate = true
                             },
+                            onOpenIntroReplay = { pushOverlay(OverlayRoute.IntroReplay) },
                             onOpenBetaFeedback = openBetaFeedback,
                             onBack = ::popOverlay,
+                        )
+                    }
+
+                    OverlayRoute.IntroReplay -> {
+                        IntroShowcaseStep(
+                            replayOnly = true,
+                            onFinishOrSkip = ::popOverlay,
                         )
                     }
                 }
