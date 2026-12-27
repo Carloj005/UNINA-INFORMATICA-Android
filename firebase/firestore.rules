@@ -1,0 +1,135 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — UNINA Informatica Android (Spark Free Tier)
+// ===============================================================
+//
+// Zero Cloud Functions, zero subcollections, strict 1 GiB Spark storage protection.
+// Authentication: Firebase Authentication (Google Sign-In only; anonymous auth rejected).
+//
+// Collection: users
+// Document ID: {userId} (MUST strictly equal request.auth.uid; 1 document per user)
+// Allowed operations:
+//   - get:    owner only (supports checking non-existent backup on first sign-in)
+//   - list:   explicitly denied (prevents user enumeration)
+//   - create: owner only + strict schema, type, server-timestamp, and 256 KiB byte-size validation
+//   - update: owner only + identical strict validation (prevents update bypass)
+//   - delete: owner only (supports idempotent Google Play in-app Account & Cloud Data Deletion)
+// Subcollections: NONE allowed (explicitly denied)
+//
+// Required & ONLY allowed fields (exact 5-key schema):
+//   - schemaVersion:  int (required, exact value == 1)
+//                     Backup document envelope schema version.
+//   - backupJson:     string (required, 1..262144 chars AND <= 262144 UTF-8 bytes)
+//                     Serialized UserBackupSnapshot JSON (max 256 KiB on disk).
+//   - updatedAtMs:    int (required, > 0 && <= 4102444800000)
+//                     Client export epoch timestamp in milliseconds (bounded to <= year 2100).
+//   - updatedAt:      timestamp (required, == request.time)
+//                     Authoritative server timestamp via FieldValue.serverTimestamp().
+//   - appVersionCode: int (required, >= 10000 && <= 99999999)
+//                     Android BuildConfig.VERSION_CODE of the client writing the backup.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Verify caller has a valid, non-empty, non-anonymous Firebase Auth identity.
+    // Defense-in-depth: rejects anonymous auth even if ever enabled in Firebase Console.
+    function isAuthenticated() {
+      return request.auth != null
+        && request.auth.uid is string
+        && request.auth.uid.size() > 0
+        && request.auth.uid.size() <= 128
+        && 'firebase' in request.auth.token
+        && request.auth.token.firebase is map
+        && 'sign_in_provider' in request.auth.token.firebase
+        && request.auth.token.firebase.sign_in_provider is string
+        && request.auth.token.firebase.sign_in_provider.size() > 0
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Verify caller is the authenticated owner of /users/{userId}.
+    function isOwner(userId) {
+      return isAuthenticated()
+        && userId is string
+        && userId.size() > 0
+        && userId.size() <= 128
+        && request.auth.uid == userId;
+    }
+
+    // Verify document contains all required fields.
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Verify document contains no extraneous/unrecognized fields.
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (MUST be invoked on BOTH create and update)
+    // ===============================================================
+
+    function isValidUserBackup(data) {
+      let allowedFields = [
+        'schemaVersion',
+        'backupJson',
+        'updatedAtMs',
+        'updatedAt',
+        'appVersionCode'
+      ];
+
+      return hasRequiredFields(data, allowedFields)
+        && hasOnlyAllowedFields(data, allowedFields)
+        // Strict envelope version
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+        // Non-empty JSON payload capped at 256 KiB (both character count and UTF-8 byte length
+        // to block 4-byte Unicode storage amplification attacks on the Spark 1 GiB tier)
+        && data.backupJson is string
+        && data.backupJson.size() > 0
+        && data.backupJson.size() <= 262144
+        && data.backupJson.toUtf8().size() <= 262144
+        // Client epoch timestamp in ms (strict positive int64, capped at 2100-01-01T00:00:00Z)
+        && data.updatedAtMs is int
+        && data.updatedAtMs > 0
+        && data.updatedAtMs <= 4102444800000
+        // Authoritative server timestamp enforced via FieldValue.serverTimestamp()
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        // Valid Android BuildConfig.VERSION_CODE range
+        && data.appVersionCode is int
+        && data.appVersionCode >= 10000
+        && data.appVersionCode <= 99999999;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Single per-user backup document: /users/{userId}
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserBackup(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserBackup(request.resource.data);
+      allow delete: if isOwner(userId);
+
+      // Explicitly deny all subcollections under /users/{userId}
+      match /{subpath=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // Strict default-deny on all other collections, documents, and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
