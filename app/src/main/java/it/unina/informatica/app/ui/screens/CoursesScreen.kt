@@ -472,6 +472,7 @@ fun CourseDetailScreen(
                     }
 
                     Spacer(Modifier.height(22.dp))
+                    val hasOralQuiz = oralMdFiles.isNotEmpty()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -481,15 +482,15 @@ fun CourseDetailScreen(
                             icon = Icons.Rounded.Timer,
                             onFill = tone.onFill,
                             onClick = { onStartPomodoroForCourse(course.name) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(if (hasOralQuiz) 0.78f else 1f),
                         )
-                        if (oralMdFiles.isNotEmpty()) {
+                        if (hasOralQuiz) {
                             HeroTranslucentButton(
-                                text = "Quiz orale",
+                                text = "Quiz orale · Beta",
                                 icon = Icons.Rounded.Quiz,
                                 onFill = tone.onFill,
                                 onClick = { onOpenFlashcards(oralMdFiles.first()) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1.22f),
                             )
                         } else {
                             HeroTranslucentButton(

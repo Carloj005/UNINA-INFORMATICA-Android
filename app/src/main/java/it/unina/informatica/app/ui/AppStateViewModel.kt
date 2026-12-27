@@ -843,6 +843,7 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
 
     // In-app GitHub Releases Auto-Updater con verifica URL trusted e SHA-256
     fun downloadAndInstallUpdate(context: Context = app) {
+        if (!BuildConfig.ENABLE_SELF_UPDATE) return
         if (_apkDownload.value.downloading) return
         val rel = appRelease.value
         if (!ContentHelpers.hasNewerRelease(rel, BuildConfig.VERSION_CODE)) return

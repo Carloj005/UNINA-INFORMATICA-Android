@@ -70,6 +70,14 @@ class UninaApp : Application() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching { ContentHelpers.cleanupStaleFiles(File(cacheDir, "exports"), maxAgeMs) }
             runCatching { ContentHelpers.cleanupStaleFiles(File(cacheDir, "updates"), maxAgeMs) }
+            runCatching { ContentHelpers.cleanupStaleFiles(File(cacheDir, "uploads"), maxAgeMs) }
+            runCatching {
+                ContentHelpers.cleanupStaleFilesMatching(
+                    dir = File(filesDir, "offline_docs"),
+                    maxAgeMs = maxAgeMs,
+                    suffix = ".part",
+                )
+            }
         }
     }
 

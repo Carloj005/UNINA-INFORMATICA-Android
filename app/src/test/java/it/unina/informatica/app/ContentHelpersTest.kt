@@ -723,6 +723,43 @@ class ContentHelpersTest {
     }
 
     @Test
+    fun cleansUpOnlyStaleFilesMatchingSuffixLeavingValidDocumentsIntact() {
+        val tempDir = Files.createTempDirectory("unina_part_clean").toFile()
+        try {
+            val nowMs = 1_700_000_000_000L
+            val maxAgeMs = 24L * 60L * 60L * 1000L
+
+            val stalePart = File(tempDir, "ab12.pdf.part").apply {
+                writeText("partial")
+                setLastModified(nowMs - maxAgeMs - 60_000L)
+            }
+            val freshPart = File(tempDir, "cd34.pdf.part").apply {
+                writeText("active")
+                setLastModified(nowMs - 60_000L)
+            }
+            val stalePdf = File(tempDir, "ab12.pdf").apply {
+                writeText("downloaded-pdf")
+                setLastModified(nowMs - maxAgeMs - 10 * 24L * 60L * 60L * 1000L)
+            }
+
+            val deleted = ContentHelpers.cleanupStaleFilesMatching(
+                dir = tempDir,
+                maxAgeMs = maxAgeMs,
+                suffix = ".part",
+                nowMs = nowMs,
+            )
+            assertEquals(1, deleted)
+            assertFalse(stalePart.exists())
+            assertTrue(freshPart.exists())
+            assertTrue("Downloaded PDF must never be deleted by .part cleanup", stalePdf.exists())
+            assertEquals(0, ContentHelpers.cleanupStaleFilesMatching(File(tempDir, "missing"), maxAgeMs, ".part", nowMs))
+            assertEquals(0, ContentHelpers.cleanupStaleFilesMatching(tempDir, maxAgeMs, "", nowMs))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun prunesOnlyExpiredNotifiedExamKeysOlderThanRetention() {
         val today = LocalDate.of(2026, 6, 15)
         val keys = setOf(

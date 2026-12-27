@@ -562,6 +562,31 @@ object ContentHelpers {
         return removed
     }
 
+    /**
+     * Elimina solo i file regolari dentro [dir] il cui nome termina con [suffix] (case-insensitive)
+     * e più vecchi di [maxAgeMs] rispetto a [nowMs]. Non tocca directory né altri file.
+     */
+    fun cleanupStaleFilesMatching(
+        dir: File,
+        maxAgeMs: Long,
+        suffix: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        if (maxAgeMs < 0L || suffix.isBlank() || !dir.exists() || !dir.isDirectory) return 0
+        var removed = 0
+        dir.listFiles().orEmpty().forEach { file ->
+            if (file.isFile &&
+                file.name.endsWith(suffix, ignoreCase = true) &&
+                (nowMs - file.lastModified()) > maxAgeMs
+            ) {
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    removed++
+                }
+            }
+        }
+        return removed
+    }
+
     fun hasNewerRelease(release: AppReleasePayload, currentVersionCode: Int): Boolean {
         if (release.apkUrl.isBlank() || release.versionCode <= 0) return false
         return release.versionCode > currentVersionCode

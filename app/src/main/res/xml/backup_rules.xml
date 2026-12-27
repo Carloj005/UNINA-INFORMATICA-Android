@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="sharedpref" path="unina_secure_tokens.xml" />
+    <!-- Esclude tutte le SharedPreferences locali (unina_secure_tokens.xml, Firebase Auth Store, GMS AppID).
+         I dati utente non sensibili risiedono in DataStore e Room. -->
+    <exclude domain="sharedpref" path="." />
 </full-backup-content>

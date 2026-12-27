@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  checkAndIncrementRateLimit,
+  getClientIp,
   handleRequest,
   hmacSha256Hex,
   sanitizeFilename,
@@ -37,10 +39,12 @@ function makeEnv(overrides = {}) {
   };
 }
 
-test("GET /v1/health returns presets and limits", async () => {
+test("GET /v1/health returns presets, limits and security headers", async () => {
   const req = new Request("https://gw.example/v1/health");
   const resp = await handleRequest(req, makeEnv());
   assert.equal(resp.status, 200);
+  assert.equal(resp.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(resp.headers.get("Referrer-Policy"), "no-referrer");
   const json = await resp.json();
   assert.equal(json.ok, true);
   assert.equal(json.maxAttachments, 8);
@@ -236,4 +240,94 @@ test("POST /v1/issue routes presets, validates attachments, and enforces IP rate
   });
   const evilResp = await handleRequest(evilReq, env, fakeFetch);
   assert.equal(evilResp.status, 400);
+});
+
+test("getClientIp trusts only CF-Connecting-IP and ignores X-Forwarded-For", () => {
+  const spoofedReq = new Request("https://gw.example/v1/issue", {
+    headers: { "X-Forwarded-For": "203.0.113.5, 198.51.100.1" },
+  });
+  assert.equal(getClientIp(spoofedReq), "unknown");
+
+  const cfReq = new Request("https://gw.example/v1/issue", {
+    headers: {
+      "CF-Connecting-IP": "198.51.100.42",
+      "X-Forwarded-For": "203.0.113.5",
+    },
+  });
+  assert.equal(getClientIp(cfReq), "198.51.100.42");
+});
+
+test("checkAndIncrementRateLimit uses configurable salt for IP hashing", async () => {
+  const keysA = [];
+  const keysB = [];
+  const kvA = {
+    async get() { return null; },
+    async put(key) { keysA.push(key); },
+  };
+  const kvB = {
+    async get() { return null; },
+    async put(key) { keysB.push(key); },
+  };
+  const nowMs = Date.UTC(2026, 11, 27, 12, 0, 0);
+  await checkAndIncrementRateLimit(kvA, {
+    scope: "issue",
+    ip: "1.2.3.4",
+    ipLimit: 5,
+    globalLimit: 60,
+    salt: "salt-alpha",
+    nowMs,
+  });
+  await checkAndIncrementRateLimit(kvB, {
+    scope: "issue",
+    ip: "1.2.3.4",
+    ipLimit: 5,
+    globalLimit: 60,
+    salt: "salt-beta",
+    nowMs,
+  });
+  const ipKeyA = keysA.find((k) => k.includes(":ip:"));
+  const ipKeyB = keysB.find((k) => k.includes(":ip:"));
+  assert.ok(ipKeyA && ipKeyB);
+  assert.notEqual(ipKeyA, ipKeyB);
+});
+
+test("POST /v1/upload blocks non-GitHub upload_url to prevent token SSRF", async () => {
+  const env = makeEnv();
+  const calledUrls = [];
+  const fakeFetch = async (url) => {
+    calledUrls.push(url);
+    if (url.includes("/releases/tags/inbox-")) {
+      return new Response(
+        JSON.stringify({
+          id: 77,
+          upload_url: "https://evil.example/steal-token{?name,label}",
+        }),
+        { status: 200 },
+      );
+    }
+    throw new Error(`Must never forward token to ${url}`);
+  };
+
+  const ts = String(Math.floor(Date.now() / 1000));
+  const fname = encodeURIComponent("doc.pdf");
+  const bytes = new Uint8Array([37, 80, 68, 70]);
+  const sig = await hmacSha256Hex(env.APP_SIGNING_SECRET, `upload:${ts}:${fname}:${bytes.byteLength}`);
+
+  const req = new Request("https://gw.example/v1/upload", {
+    method: "POST",
+    headers: {
+      "Content-Length": String(bytes.byteLength),
+      "Content-Type": "application/pdf",
+      "X-Unina-Timestamp": ts,
+      "X-Unina-Filename": fname,
+      "X-Unina-Signature": sig,
+      "CF-Connecting-IP": "10.0.0.9",
+    },
+    body: bytes,
+  });
+  const resp = await handleRequest(req, env, fakeFetch);
+  assert.equal(resp.status, 502);
+  assert.equal(resp.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(resp.headers.get("Referrer-Policy"), "no-referrer");
+  assert.equal(calledUrls.length, 1);
 });

@@ -25,7 +25,7 @@ android {
     defaultConfig {
         applicationId = "it.unina.informatica.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 10209
         versionName = "1.2.9-beta"
 
@@ -64,11 +64,20 @@ android {
             "ISSUE_GATEWAY_APP_KEY",
             "\"${configProp("ISSUE_GATEWAY_APP_KEY")}\""
         )
-        buildConfigField(
-            "Boolean",
-            "IS_BETA",
-            "true"
-        )
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("Boolean", "ENABLE_SELF_UPDATE", "false")
+            buildConfigField("Boolean", "IS_BETA", "false")
+        }
+        create("github") {
+            dimension = "distribution"
+            buildConfigField("Boolean", "ENABLE_SELF_UPDATE", "true")
+            buildConfigField("Boolean", "IS_BETA", "true")
+        }
     }
 
     signingConfigs {

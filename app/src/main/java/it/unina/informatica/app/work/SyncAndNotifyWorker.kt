@@ -113,22 +113,24 @@ class SyncAndNotifyWorker(
                 )
             }
 
-            // 5. Nuova versione app disponibile (una tantum per versionCode)
-            val appRelease = repo.appReleaseFlow.first()
-            val lastNotifiedRelease = repo.prefs.getLastNotifiedReleaseCode()
-            if (ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE) &&
-                appRelease.versionCode > lastNotifiedRelease
-            ) {
-                val versionLabel = appRelease.versionName.ifBlank { appRelease.tagName.trimStart('v') }
-                NotificationHelper.postNotification(
-                    context = applicationContext,
-                    channelId = NotificationHelper.CHANNEL_UPDATES,
-                    notificationId = 1004,
-                    title = "Aggiornamento disponibile: v$versionLabel",
-                    body = "Tocca per leggere le novità e aggiornare.",
-                    destination = "home",
-                )
-                repo.prefs.setLastNotifiedReleaseCode(appRelease.versionCode)
+            // 5. Nuova versione app disponibile (solo flavor con self-update abilitato, una tantum per versionCode)
+            if (BuildConfig.ENABLE_SELF_UPDATE) {
+                val appRelease = repo.appReleaseFlow.first()
+                val lastNotifiedRelease = repo.prefs.getLastNotifiedReleaseCode()
+                if (ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE) &&
+                    appRelease.versionCode > lastNotifiedRelease
+                ) {
+                    val versionLabel = appRelease.versionName.ifBlank { appRelease.tagName.trimStart('v') }
+                    NotificationHelper.postNotification(
+                        context = applicationContext,
+                        channelId = NotificationHelper.CHANNEL_UPDATES,
+                        notificationId = 1004,
+                        title = "Aggiornamento disponibile: v$versionLabel",
+                        body = "Tocca per leggere le novità e aggiornare.",
+                        destination = "home",
+                    )
+                    repo.prefs.setLastNotifiedReleaseCode(appRelease.versionCode)
+                }
             }
         }
 

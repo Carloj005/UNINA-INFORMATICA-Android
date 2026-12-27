@@ -1201,7 +1201,7 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportLocalBackup(uri) }
 
-    val hasUpdate = ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
+    val hasUpdate = BuildConfig.ENABLE_SELF_UPDATE && ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
 
     Column(
         modifier = Modifier
@@ -1473,11 +1473,13 @@ fun SettingsScreen(
                 UninaSectionHeader(title = "Versione")
                 Spacer(Modifier.height(4.dp))
                 VersionMetaRow(label = "Installata", value = BuildConfig.VERSION_NAME.replace("-", " "), showTopDivider = false)
-                VersionMetaRow(
-                    label = "Ultima disponibile",
-                    value = appRelease.versionName.ifBlank { BuildConfig.VERSION_NAME }.replace("-", " "),
-                    showTopDivider = true,
-                )
+                if (BuildConfig.ENABLE_SELF_UPDATE) {
+                    VersionMetaRow(
+                        label = "Ultima disponibile",
+                        value = appRelease.versionName.ifBlank { BuildConfig.VERSION_NAME }.replace("-", " "),
+                        showTopDivider = true,
+                    )
+                }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     UninaDivider()
                     Row(
@@ -1503,78 +1505,119 @@ fun SettingsScreen(
                         )
                     }
                 }
-
-                if (apkDownload.downloading) {
-                    Spacer(Modifier.height(14.dp))
-                    Box(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    UninaDivider()
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                            .clickable {
+                                SystemIntents.openCustomTab(
+                                    context,
+                                    "${BuildConfig.APP_REPO_URL}/blob/main/docs/PRIVACY_POLICY.md",
+                                )
+                            }
+                            .padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth((apkDownload.progressPct / 100f).coerceIn(0.05f, 1f))
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(MaterialTheme.colorScheme.primary),
+                        Text(
+                            text = "Privacy e cancellazione dati",
+                            fontFamily = ArchivoFonts.body,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.5.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Download aggiornamento: ${apkDownload.progressPct}%",
-                        fontFamily = ArchivoFonts.body,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else if (hasUpdate) {
-                    Spacer(Modifier.height(12.dp))
-                    UninaTextLink(
-                        text = "Cosa c'è di nuovo",
-                        onClick = onPreviewUpdateChangelog,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    UninaPillButton(
-                        text = "Aggiorna a v${appRelease.versionName}",
-                        icon = Icons.Rounded.SystemUpdate,
-                        primary = true,
-                        onClick = onInstallUpdate,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
 
-                apkDownload.error?.let { errMsg ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = errMsg,
-                        fontFamily = ArchivoFonts.body,
-                        fontSize = 13.5.sp,
-                        color = ext.err,
-                    )
+                if (BuildConfig.ENABLE_SELF_UPDATE) {
+                    if (apkDownload.downloading) {
+                        Spacer(Modifier.height(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth((apkDownload.progressPct / 100f).coerceIn(0.05f, 1f))
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Download aggiornamento: ${apkDownload.progressPct}%",
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else if (hasUpdate) {
+                        Spacer(Modifier.height(12.dp))
+                        UninaTextLink(
+                            text = "Cosa c'è di nuovo",
+                            onClick = onPreviewUpdateChangelog,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        UninaPillButton(
+                            text = "Aggiorna a v${appRelease.versionName}",
+                            icon = Icons.Rounded.SystemUpdate,
+                            primary = true,
+                            onClick = onInstallUpdate,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    apkDownload.error?.let { errMsg ->
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = errMsg,
+                            fontFamily = ArchivoFonts.body,
+                            fontSize = 13.5.sp,
+                            color = ext.err,
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                if (BuildConfig.ENABLE_SELF_UPDATE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        UninaPillButton(
+                            text = "Segnala bug",
+                            icon = Icons.Rounded.BugReport,
+                            onClick = onOpenBetaFeedback,
+                            modifier = Modifier.weight(1.15f),
+                        )
+                        UninaPillButton(
+                            text = "Versioni",
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            onClick = {
+                                SystemIntents.openCustomTab(
+                                    context,
+                                    appRelease.releaseUrl.ifBlank { "${BuildConfig.APP_REPO_URL}/releases" },
+                                )
+                            },
+                            modifier = Modifier.weight(0.95f),
+                        )
+                    }
+                } else {
                     UninaPillButton(
                         text = "Segnala bug",
                         icon = Icons.Rounded.BugReport,
                         onClick = onOpenBetaFeedback,
-                        modifier = Modifier.weight(1.15f),
-                    )
-                    UninaPillButton(
-                        text = "Versioni",
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        onClick = {
-                            SystemIntents.openCustomTab(
-                                context,
-                                appRelease.releaseUrl.ifBlank { "${BuildConfig.APP_REPO_URL}/releases" },
-                            )
-                        },
-                        modifier = Modifier.weight(0.95f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

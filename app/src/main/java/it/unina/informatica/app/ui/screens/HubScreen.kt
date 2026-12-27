@@ -401,7 +401,7 @@ fun HubScreen(
                     HubTile(
                         icon = Icons.Rounded.Quiz,
                         title = "Flashcard",
-                        subtitle = "Ripasso per l'orale",
+                        subtitle = "In sviluppo · Ripasso orale",
                         onClick = {
                             if (oralFiles.isNotEmpty()) {
                                 onOpenFlashcards(oralFiles.first())

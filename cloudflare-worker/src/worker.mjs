@@ -83,6 +83,8 @@ function jsonResponse(payload, status = 200, extraHeaders = {}) {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
       ...extraHeaders,
     },
   });
@@ -180,17 +182,18 @@ export function formatBytes(bytes) {
 export function getClientIp(request) {
   const cfIp = request.headers.get("CF-Connecting-IP");
   if (cfIp) return cfIp.trim();
-  const xff = request.headers.get("X-Forwarded-For");
-  if (xff) return xff.split(",")[0].trim();
   return "unknown";
 }
 
-export async function checkAndIncrementRateLimit(kv, { scope, ip, ipLimit, globalLimit, nowMs = Date.now() }) {
+export async function checkAndIncrementRateLimit(
+  kv,
+  { scope, ip, ipLimit, globalLimit, salt = "ip-salt-unina", nowMs = Date.now() },
+) {
   if (!kv) return { ok: true };
   const date = new Date(nowMs);
   const dayKey = date.toISOString().slice(0, 10);
   const hourKey = date.toISOString().slice(0, 13); // YYYY-MM-DDTHH
-  const ipHash = (await hmacSha256Hex("ip-salt-unina", ip)).slice(0, 16);
+  const ipHash = (await hmacSha256Hex(salt || "ip-salt-unina", ip)).slice(0, 16);
 
   const kvIpKey = `rl:${scope}:ip:${ipHash}:${hourKey}`;
   const kvGlobalKey = `rl:${scope}:global:${dayKey}`;
@@ -399,6 +402,7 @@ export async function handleUpload(request, env, fetchImpl = fetch) {
     ip: getClientIp(request),
     ipLimit: Number.parseInt(env.IP_UPLOADS_PER_HOUR || "15", 10) || 15,
     globalLimit: Number.parseInt(env.GLOBAL_UPLOADS_PER_DAY || "250", 10) || 250,
+    salt: env.IP_HASH_SALT || env.APP_SIGNING_SECRET || "ip-salt-unina",
   });
   if (!rl.ok) {
     return jsonResponse({ ok: false, error: rl.error }, rl.status);
@@ -407,8 +411,8 @@ export async function handleUpload(request, env, fetchImpl = fetch) {
   const uploadsRepo = env.UPLOADS_REPO || "Carloj005/UNINA-INFORMATICA-Uploads";
   const release = await getOrCreateMonthlyRelease(fetchImpl, uploadsRepo, env.GITHUB_TOKEN);
   const uploadBase = String(release.upload_url || "").replace(/\{[^}]*\}/g, "");
-  if (!uploadBase) {
-    return jsonResponse({ ok: false, error: "Upload URL GitHub non disponibile." }, 502);
+  if (!uploadBase || !uploadBase.startsWith("https://uploads.github.com/")) {
+    return jsonResponse({ ok: false, error: "Upload URL GitHub non valido o non autorizzato." }, 502);
   }
 
   const assetName = `${randomHex(4)}_${displayName}`;
@@ -505,6 +509,7 @@ export async function handleCreateIssue(request, env, fetchImpl = fetch) {
     ip: getClientIp(request),
     ipLimit: Number.parseInt(env.IP_ISSUES_PER_HOUR || "5", 10) || 5,
     globalLimit: Number.parseInt(env.GLOBAL_ISSUES_PER_DAY || "60", 10) || 60,
+    salt: env.IP_HASH_SALT || env.APP_SIGNING_SECRET || "ip-salt-unina",
   });
   if (!rl.ok) {
     return jsonResponse({ ok: false, error: rl.error }, rl.status);

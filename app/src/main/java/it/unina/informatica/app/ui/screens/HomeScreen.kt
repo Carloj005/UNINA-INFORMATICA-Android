@@ -184,7 +184,7 @@ fun HomeScreen(
         readingProgress.mapNotNull { rp -> filesByPath[rp.urlPath]?.let { rp to it } }.take(3)
     }
 
-    val hasUpdate = ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
+    val hasUpdate = BuildConfig.ENABLE_SELF_UPDATE && ContentHelpers.hasNewerRelease(appRelease, BuildConfig.VERSION_CODE)
     val dietiDotColor = statusColorFor(dietiStatus.status)
     val dietiShortLabel = when (dietiStatus.status.lowercase()) {
         "online" -> "DIETI online"

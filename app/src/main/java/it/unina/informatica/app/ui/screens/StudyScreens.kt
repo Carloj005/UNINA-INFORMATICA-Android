@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
@@ -143,6 +144,32 @@ fun FlashcardsScreen(
     ) {
         UninaSubBar(title = "Quiz orale", onBack = onBack)
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(LocalDesignColors.current.tile)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Rounded.Science,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "In sviluppo · Mazzi e domande possono cambiare.",
+                fontFamily = ArchivoFonts.body,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -161,7 +188,7 @@ fun FlashcardsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(10.dp))
             }
 
             Column(
@@ -311,7 +338,7 @@ fun FlashcardsScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     if (currentCard == null) {
                         UninaEmptyState(
@@ -332,98 +359,107 @@ fun FlashcardsScreen(
                         }
                     } else {
                         // Grande card colorata del corso (.dom / .dom.q) — tap per girare
-                        Column(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(tone.fill)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = if (showAnswer) "Nascondi risposta" else "Mostra la risposta",
-                                ) { showAnswer = !showAnswer }
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 24.dp, vertical = 26.dp),
-                            verticalArrangement = if (showAnswer) Arrangement.Top else Arrangement.SpaceBetween,
+                                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                            val compactCard = maxHeight < 290.dp
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(if (compactCard) 26.dp else 32.dp))
+                                    .background(tone.fill)
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = if (showAnswer) "Nascondi risposta" else "Mostra la risposta",
+                                    ) { showAnswer = !showAnswer }
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(
+                                        horizontal = if (compactCard) 20.dp else 24.dp,
+                                        vertical = if (compactCard) 18.dp else 26.dp,
+                                    ),
+                                verticalArrangement = if (showAnswer) Arrangement.Top else Arrangement.SpaceBetween,
                             ) {
-                                Text(
-                                    text = "Domanda ${safeIdx + 1} di ${activeDeck.size}",
-                                    fontFamily = ArchivoFonts.body,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    color = tone.onFill.copy(alpha = 0.9f),
-                                )
-                                if (masteredMap[currentCard.id] == true) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(tone.onFill.copy(alpha = 0.16f))
-                                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.Check, null, tint = tone.onFill, modifier = Modifier.size(15.dp))
-                                        Text(
-                                            text = "La so",
-                                            fontFamily = ArchivoFonts.body,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp,
-                                            color = tone.onFill,
-                                        )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Domanda ${safeIdx + 1} di ${activeDeck.size}",
+                                        fontFamily = ArchivoFonts.body,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = if (compactCard) 14.sp else 15.sp,
+                                        color = tone.onFill.copy(alpha = 0.9f),
+                                    )
+                                    if (masteredMap[currentCard.id] == true) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(tone.onFill.copy(alpha = 0.16f))
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Check, null, tint = tone.onFill, modifier = Modifier.size(15.dp))
+                                            Text(
+                                                text = "La so",
+                                                fontFamily = ArchivoFonts.body,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 13.sp,
+                                                color = tone.onFill,
+                                            )
+                                        }
                                     }
                                 }
-                            }
 
-                            if (showAnswer) {
-                                Spacer(Modifier.height(20.dp))
-                                Text(
-                                    text = currentCard.question,
-                                    fontFamily = ArchivoFonts.displayWide,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 21.sp,
-                                    lineHeight = 27.sp,
-                                    color = tone.onFill,
-                                )
-                                Spacer(Modifier.height(18.dp))
-                                Text(
-                                    text = currentCard.answer,
-                                    fontFamily = ArchivoFonts.body,
-                                    fontSize = 15.5.sp,
-                                    lineHeight = 24.sp,
-                                    color = tone.onFill.copy(alpha = 0.95f),
-                                )
-                                Spacer(Modifier.height(20.dp))
-                                Text(
-                                    text = "Tocca la card per nascondere la risposta",
-                                    fontFamily = ArchivoFonts.body,
-                                    fontSize = 13.sp,
-                                    color = tone.onFill.copy(alpha = 0.72f),
-                                )
-                            } else {
-                                Column(
-                                    modifier = Modifier.padding(top = 36.dp),
-                                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                                ) {
+                                if (showAnswer) {
+                                    Spacer(Modifier.height(if (compactCard) 14.dp else 20.dp))
                                     Text(
                                         text = currentCard.question,
                                         fontFamily = ArchivoFonts.displayWide,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 29.sp,
-                                        lineHeight = 36.sp,
+                                        fontSize = if (compactCard) 19.sp else 21.sp,
+                                        lineHeight = if (compactCard) 24.sp else 27.sp,
                                         color = tone.onFill,
                                     )
+                                    Spacer(Modifier.height(if (compactCard) 14.dp else 18.dp))
                                     Text(
-                                        text = "Tocca la card per vedere la risposta",
+                                        text = currentCard.answer,
                                         fontFamily = ArchivoFonts.body,
-                                        fontSize = 13.5.sp,
-                                        color = tone.onFill.copy(alpha = 0.75f),
+                                        fontSize = 15.5.sp,
+                                        lineHeight = 24.sp,
+                                        color = tone.onFill.copy(alpha = 0.95f),
                                     )
+                                    Spacer(Modifier.height(if (compactCard) 14.dp else 20.dp))
+                                    Text(
+                                        text = "Tocca la card per nascondere la risposta",
+                                        fontFamily = ArchivoFonts.body,
+                                        fontSize = 13.sp,
+                                        color = tone.onFill.copy(alpha = 0.72f),
+                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier.padding(top = if (compactCard) 14.dp else 36.dp),
+                                        verticalArrangement = Arrangement.spacedBy(if (compactCard) 10.dp else 18.dp),
+                                    ) {
+                                        Text(
+                                            text = currentCard.question,
+                                            fontFamily = ArchivoFonts.displayWide,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (compactCard) 23.sp else 29.sp,
+                                            lineHeight = if (compactCard) 29.sp else 36.sp,
+                                            color = tone.onFill,
+                                        )
+                                        Text(
+                                            text = "Tocca la card per vedere la risposta",
+                                            fontFamily = ArchivoFonts.body,
+                                            fontSize = 13.5.sp,
+                                            color = tone.onFill.copy(alpha = 0.75f),
+                                        )
+                                    }
                                 }
                             }
                         }

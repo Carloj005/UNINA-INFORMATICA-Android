@@ -7,7 +7,12 @@ import it.unina.informatica.app.data.remote.UploadedAttachment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 
 class IssueGatewayClientTest {
 
@@ -73,5 +78,69 @@ class IssueGatewayClientTest {
         assertTrue(body.contains("- Video: [demo.mp4]("))
         assertTrue(body.contains("**Corso:** Reti e Programmazione Distribuita"))
         assertTrue(body.contains("**Autore / Contatto:** Mario Rossi"))
+    }
+
+    @Test
+    fun copyBoundedEnforcesLimitAndDeletesTempFileOnOverflow() {
+        val tempDir = Files.createTempDirectory("unina_copy_bounded").toFile()
+        try {
+            val okDest = File(tempDir, "ok.tmp")
+            val payload = ByteArray(1024) { (it % 127).toByte() }
+            val written = IssueGatewayClient.copyBounded(ByteArrayInputStream(payload), okDest, maxBytes = 1024L)
+            assertEquals(1024L, written)
+            assertTrue(okDest.exists())
+            assertEquals(1024L, okDest.length())
+
+            val overflowDest = File(tempDir, "overflow.tmp")
+            val oversized = ByteArray(2048) { 7 }
+            try {
+                IssueGatewayClient.copyBounded(ByteArrayInputStream(oversized), overflowDest, maxBytes = 1024L)
+                fail("Expected IOException when stream exceeds maxBytes")
+            } catch (_: IOException) {
+                assertFalse("Overflow destination file must be deleted immediately", overflowDest.exists())
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sanitizesMarkdownLinkLabelsAndDropsUnsafeAttachmentUrls() {
+        assertEquals(
+            "img(evil)(https://x) line2",
+            IssueGatewayClient.sanitizeMarkdownLinkLabel("img[evil](https://x)\nline2"),
+        )
+        assertEquals("allegato", IssueGatewayClient.sanitizeMarkdownLinkLabel("   \r\n "))
+
+        val draft = IssueSubmissionDraft(
+            preset = IssuePreset.BUG_APP,
+            title = "Test sicurezza allegati",
+            description = "Verifica link markdown sicuri",
+        )
+        val body = IssueGatewayClient.buildLocalMarkdownBody(
+            draft = draft,
+            attachments = listOf(
+                UploadedAttachment(
+                    url = "javascript:alert(1)",
+                    name = "xss.png",
+                    size = 10,
+                    isImage = true,
+                ),
+                UploadedAttachment(
+                    url = "https://github.com/Carloj005/UNINA-INFORMATICA-Uploads/releases/download/inbox-2026-12/bad).png",
+                    name = "paren.png",
+                    size = 10,
+                    isImage = true,
+                ),
+                UploadedAttachment(
+                    url = "https://github.com/Carloj005/UNINA-INFORMATICA-Uploads/releases/download/inbox-2026-12/ok.pdf",
+                    name = "appunti[1]\n2.pdf",
+                    size = 2048,
+                ),
+            ),
+        )
+        assertFalse(body.contains("javascript:"))
+        assertFalse(body.contains("bad).png"))
+        assertTrue(body.contains("- File: [appunti(1) 2.pdf](https://github.com/Carloj005/UNINA-INFORMATICA-Uploads/releases/download/inbox-2026-12/ok.pdf)"))
     }
 }

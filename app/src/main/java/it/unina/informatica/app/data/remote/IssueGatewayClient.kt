@@ -23,6 +23,7 @@ import okio.BufferedSink
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -199,14 +200,19 @@ class IssueGatewayClient(
         if (item.sizeBytes > 0L) {
             exactLength = item.sizeBytes
         } else {
-            val tmp = File.createTempFile("unina_up_", ".tmp", context.cacheDir)
+            val uploadsDir = File(context.cacheDir, "uploads").apply { mkdirs() }
+            val tmp = File.createTempFile("unina_up_", ".tmp", uploadsDir)
             tempCopy = tmp
-            context.contentResolver.openInputStream(item.uri)?.use { input ->
-                FileOutputStream(tmp).use { output ->
-                    input.copyTo(output, bufferSize = 32 * 1024)
+            try {
+                val stream = context.contentResolver.openInputStream(item.uri)
+                    ?: throw IOException("Impossibile leggere il file selezionato: ${item.name}")
+                exactLength = stream.use { input ->
+                    copyBounded(input, tmp, MAX_FILE_BYTES)
                 }
-            } ?: throw IOException("Impossibile leggere il file selezionato: ${item.name}")
-            exactLength = tmp.length()
+            } catch (t: Throwable) {
+                runCatching { tmp.delete() }
+                throw t
+            }
         }
 
         try {
@@ -457,6 +463,42 @@ class IssueGatewayClient(
             return if (clean.startsWith("[")) clean else "${preset.titlePrefix} $clean"
         }
 
+        fun copyBounded(input: InputStream, destFile: File, maxBytes: Long): Long {
+            require(maxBytes > 0L) { "maxBytes must be positive" }
+            var total = 0L
+            val buf = ByteArray(32 * 1024)
+            try {
+                FileOutputStream(destFile).use { output ->
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read < 0) break
+                        total += read
+                        if (total > maxBytes) {
+                            throw IOException(
+                                "Il file supera il limite massimo consentito (${ContentHelpers.formatBytes(maxBytes)}).",
+                            )
+                        }
+                        output.write(buf, 0, read)
+                    }
+                }
+                return total
+            } catch (t: Throwable) {
+                runCatching { destFile.delete() }
+                throw t
+            }
+        }
+
+        fun sanitizeMarkdownLinkLabel(raw: String): String {
+            val cleaned = raw
+                .replace('\r', ' ')
+                .replace('\n', ' ')
+                .replace('[', '(')
+                .replace(']', ')')
+                .replace('`', '\'')
+                .trim()
+            return cleaned.ifBlank { "allegato" }.take(120)
+        }
+
         fun buildLocalMarkdownBody(
             draft: IssueSubmissionDraft,
             attachments: List<UploadedAttachment>,
@@ -471,18 +513,23 @@ class IssueGatewayClient(
             appendLine("### Descrizione")
             appendLine(draft.description.trim())
 
-            if (attachments.isNotEmpty()) {
+            val safeAttachments = attachments.filter { att ->
+                ContentHelpers.isSafeWebUrl(att.url) &&
+                    att.url.none { it.isWhitespace() || it in "()<>`\"'\\" }
+            }
+            if (safeAttachments.isNotEmpty()) {
                 appendLine()
                 appendLine("### Allegati")
-                for (att in attachments) {
+                for (att in safeAttachments) {
+                    val label = sanitizeMarkdownLinkLabel(att.name)
                     val sizeText = if (att.size > 0L) " (${ContentHelpers.formatBytes(att.size)})" else ""
                     when {
                         att.isImage -> {
-                            appendLine("![${att.name}](${att.url})")
-                            appendLine("- Immagine: [${att.name}](${att.url})$sizeText")
+                            appendLine("![$label](${att.url})")
+                            appendLine("- Immagine: [$label](${att.url})$sizeText")
                         }
-                        att.isVideo -> appendLine("- Video: [${att.name}](${att.url})$sizeText")
-                        else -> appendLine("- File: [${att.name}](${att.url})$sizeText")
+                        att.isVideo -> appendLine("- Video: [$label](${att.url})$sizeText")
+                        else -> appendLine("- File: [$label](${att.url})$sizeText")
                     }
                 }
             }
