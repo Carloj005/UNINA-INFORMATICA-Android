@@ -166,6 +166,16 @@ class AppChangelogTest {
         assertTrue(curated131.highlights.any { it.title.contains("Controlli", ignoreCase = true) })
         assertTrue(curated131.highlights.any { it.title.contains("animazioni ridotte", ignoreCase = true) })
 
+        val curated132 = AppChangelog.forInstalledVersion(
+            versionCode = 10302,
+            versionName = "1.3.2-debug",
+        )
+        assertEquals("1.3.2", curated132.versionName)
+        assertEquals(3, curated132.highlights.size)
+        assertTrue(curated132.highlights.any { it.title.contains("BDD", ignoreCase = true) })
+        assertTrue(curated132.highlights.any { it.title.contains("strumenti", ignoreCase = true) })
+        assertTrue(curated132.highlights.any { it.title.contains("Google Play", ignoreCase = true) })
+
         val futureRemote = AppReleasePayload(
             versionCode = 10400,
             versionName = "1.4.0",

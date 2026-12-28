@@ -8,6 +8,8 @@ import it.unina.informatica.app.data.model.ExamDateDto
 import it.unina.informatica.app.data.model.OralFlashcard
 import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ScheduleEntryDto
+import it.unina.informatica.app.data.model.StudyToolDto
+import it.unina.informatica.app.data.model.ToolsPayload
 import it.unina.informatica.app.data.model.UserBackupSnapshot
 import it.unina.informatica.app.data.model.ZipEntryPreview
 import java.io.ByteArrayOutputStream
@@ -1426,4 +1428,24 @@ object ContentHelpers {
         listOf(building.trim(), floor.trim().lowercase(Locale.ITALIAN))
             .filter { it.isNotEmpty() }
             .joinToString(", ")
+
+    /**
+     * Verifica che un URL sia strettamente HTTPS valido (rifiuta http in chiaro e schemi non web).
+     */
+    fun isSafeHttpsUrl(rawUrl: String): Boolean =
+        isSafeWebUrl(rawUrl) && rawUrl.trim().startsWith("https://", ignoreCase = true)
+
+    /**
+     * Filtra le suite interattive associate a [courseName] assicurando che ogni URL sia HTTPS sicuro
+     * (compatibile Play Store: apre solo web app HTTPS, mai link a binari o schemi non sicuri).
+     */
+    fun toolsForCourse(payload: ToolsPayload, courseName: String): List<StudyToolDto> {
+        val target = normalizeForSearch(courseName)
+        if (target.isEmpty()) return emptyList()
+        return payload.tools
+            .filter { tool ->
+                normalizeForSearch(tool.course) == target && isSafeHttpsUrl(tool.webUrl)
+            }
+            .distinctBy { it.id.ifBlank { it.webUrl } }
+    }
 }

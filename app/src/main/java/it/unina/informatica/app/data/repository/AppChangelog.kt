@@ -18,6 +18,25 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10302 to ReleaseChangelog(
+            versionCode = 10302,
+            versionName = "1.3.2",
+            subtitle = "Integrazione BDD Esame 30L Suite nella scheda di Basi di Dati e supporto suite interattive",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "BDD Esame 30L Suite in Basi di Dati",
+                    detail = "Dalla scheda corso di Basi di Dati puoi aprire con un tocco la nuova web app interattiva con compilatori AR, SQLite WASM, Vincoli, PL/SQL, Wizard UML e 192 esercizi 2022–2026.",
+                ),
+                ChangelogHighlight(
+                    title = "Catalogo dinamico degli strumenti di studio",
+                    detail = "L'app sincronizza automaticamente l'elenco degli strumenti interattivi dal portale UNINA Informatica, pronta ad accogliere future suite senza dover aggiornare l'app.",
+                ),
+                ChangelogHighlight(
+                    title = "Apertura sicura e conforme a Google Play",
+                    detail = "Le suite web si aprono direttamente in Chrome Custom Tab verificando sempre che l'indirizzo sia HTTPS sicuro, mantenendo piena conformità sia su Google Play sia su GitHub.",
+                ),
+            ),
+        ),
         10301 to ReleaseChangelog(
             versionCode = 10301,
             versionName = "1.3.1",

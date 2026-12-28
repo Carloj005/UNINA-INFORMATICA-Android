@@ -525,10 +525,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                             allFiles.filter { it.course == currentOverlay.course.name }
                         }
                         val courseTools = remember(toolsPayload, currentOverlay.course.name) {
-                            toolsPayload.tools.filter {
-                                it.course.equals(currentOverlay.course.name, ignoreCase = true) &&
-                                    ContentHelpers.isSafeWebUrl(it.webUrl)
-                            }
+                            ContentHelpers.toolsForCourse(toolsPayload, currentOverlay.course.name)
                         }
                         val offlinePaths = remember(offlineFiles) { offlineFiles.map { it.urlPath }.toSet() }
                         CourseDetailScreen(

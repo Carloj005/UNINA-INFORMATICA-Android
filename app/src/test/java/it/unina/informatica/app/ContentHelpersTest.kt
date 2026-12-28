@@ -13,6 +13,8 @@ import it.unina.informatica.app.data.model.ReadingProgressBackup
 import it.unina.informatica.app.data.model.RecentUpdateDto
 import it.unina.informatica.app.data.model.ScheduleEntryDto
 import it.unina.informatica.app.data.model.StudySessionBackup
+import it.unina.informatica.app.data.model.StudyToolDto
+import it.unina.informatica.app.data.model.ToolsPayload
 import it.unina.informatica.app.data.model.UserBackupSnapshot
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.repository.ContentHelpers
@@ -20,6 +22,7 @@ import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
 import it.unina.informatica.app.data.repository.GitCloneOs
 import it.unina.informatica.app.data.repository.PortalDeepLink
 import it.unina.informatica.app.data.repository.RecentUpdateTarget
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -1303,5 +1306,55 @@ class ContentHelpersTest {
             "",
             ContentHelpers.formatPlaceLocation("", "   "),
         )
+    }
+
+    @Test
+    fun filtersCourseToolsByNameAndSafeHttpsUrlIgnoringDesktopExtras() {
+        val raw = """
+            {
+              "schemaVersion": 1,
+              "tools": [
+                {
+                  "id": "bdd-esame-30l-suite",
+                  "course": "Basi di Dati",
+                  "title": "BDD Esame 30L Suite",
+                  "subtitle": "Compilatori offline AR e SQLite WASM",
+                  "badge": "Web App + Desktop",
+                  "webUrl": "https://carloj005.github.io/UNINA-INFORMATICA-BDD-Suite/",
+                  "desktopReleasesUrl": "https://github.com/Carloj005/UNINA-INFORMATICA-BDD-Suite/releases",
+                  "repoUrl": "https://github.com/Carloj005/UNINA-INFORMATICA-BDD-Suite",
+                  "offlineReady": true
+                },
+                {
+                  "id": "unsafe-js",
+                  "course": "Basi di Dati",
+                  "title": "Bad Link",
+                  "webUrl": "javascript:alert(1)"
+                },
+                {
+                  "id": "unsafe-http",
+                  "course": "Basi di Dati",
+                  "title": "Plain HTTP",
+                  "webUrl": "http://example.com/tool"
+                },
+                {
+                  "id": "other-course",
+                  "course": "Reti e Programmazione Distribuita",
+                  "title": "Reti Lab",
+                  "webUrl": "https://example.com/reti"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+        val payload = json.decodeFromString<ToolsPayload>(raw)
+        val bddTools = ContentHelpers.toolsForCourse(payload, "basi di dati")
+        assertEquals(1, bddTools.size)
+        assertEquals("bdd-esame-30l-suite", bddTools.first().id)
+        assertEquals("https://carloj005.github.io/UNINA-INFORMATICA-BDD-Suite/", bddTools.first().webUrl)
+
+        assertTrue(ContentHelpers.toolsForCourse(payload, "Algoritmi").isEmpty())
+        assertTrue(ContentHelpers.toolsForCourse(ToolsPayload(tools = listOf(StudyToolDto(course = "Basi di Dati", webUrl = ""))), "Basi di Dati").isEmpty())
     }
 }

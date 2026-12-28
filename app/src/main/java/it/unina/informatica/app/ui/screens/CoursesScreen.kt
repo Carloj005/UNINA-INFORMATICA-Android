@@ -544,17 +544,6 @@ fun CourseDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        courseTools.forEach { tool ->
-                            if (ContentHelpers.isSafeWebUrl(tool.webUrl)) {
-                                UninaActionPill(
-                                    text = "Apri Suite Interattiva",
-                                    icon = Icons.Rounded.School,
-                                    onClick = {
-                                        SystemIntents.openCustomTab(context, tool.webUrl)
-                                    },
-                                )
-                            }
-                        }
                         if (course.urlPath.isNotBlank()) {
                             UninaActionPill(
                                 text = "Apri su GitHub",
@@ -587,6 +576,75 @@ fun CourseDetailScreen(
                                 },
                             )
                         }
+                    }
+                }
+                courseTools.filter { ContentHelpers.isSafeHttpsUrl(it.webUrl) }.forEach { tool ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(ext.tile)
+                            .clickable { SystemIntents.openCustomTab(context, tool.webUrl) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(tone.fill),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.School,
+                                contentDescription = null,
+                                tint = tone.onFill,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = "SUITE INTERATTIVA · WEB APP",
+                                fontFamily = ArchivoFonts.body,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.6.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = tool.title.ifBlank { "Apri Suite Interattiva" },
+                                fontFamily = ArchivoFonts.displayWide,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (tool.subtitle.isNotBlank()) {
+                                Text(
+                                    text = tool.subtitle,
+                                    fontFamily = ArchivoFonts.body,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "Apri suite interattiva",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
