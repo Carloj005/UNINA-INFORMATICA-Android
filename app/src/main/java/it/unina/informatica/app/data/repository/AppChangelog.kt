@@ -18,6 +18,25 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10301 to ReleaseChangelog(
+            versionCode = 10301,
+            versionName = "1.3.1",
+            subtitle = "Presentazione interattiva ridisegnata da zero con tutte le funzioni dell'app recitate dal vivo",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "Presentazione interattiva in 8 capitoli dal vivo",
+                    detail = "Al posto delle vecchie slide statiche, ogni funzione dell'app viene ora dimostrata direttamente sull'interfaccia con tocchi, digitazione, filtri, Pagina Scura PDF, Torre 110, Pomodoro, Mappe e tema AMOLED.",
+                ),
+                ChangelogHighlight(
+                    title = "Controlli completi e salto rapido alle scene",
+                    detail = "Aggiunti Play/Pausa, Avanti/Indietro, barra segmentata per capitolo, chip di navigazione rapida, pillole scena 1/2/3 e pulsante Salta presentazione (sempre rivedibile da Impostazioni).",
+                ),
+                ChangelogHighlight(
+                    title = "Fluidità 60fps e supporto animazioni ridotte",
+                    detail = "Animazioni ottimizzate per schermi compatti e modalità scura, con pieno rispetto dell'impostazione di accessibilità Android per la riduzione delle animazioni.",
+                ),
+            ),
+        ),
         10300 to ReleaseChangelog(
             versionCode = 10300,
             versionName = "1.3.0",
