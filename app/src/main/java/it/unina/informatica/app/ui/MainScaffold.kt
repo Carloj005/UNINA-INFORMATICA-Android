@@ -70,10 +70,10 @@ import it.unina.informatica.app.ui.screens.FirstRunFlowScreen
 import it.unina.informatica.app.ui.screens.FlashcardsScreen
 import it.unina.informatica.app.ui.screens.HomeScreen
 import it.unina.informatica.app.ui.screens.HubScreen
-import it.unina.informatica.app.ui.screens.IntroShowcaseStep
 import it.unina.informatica.app.ui.screens.PomodoroScreen
 import it.unina.informatica.app.ui.screens.ServicesStatusScreen
 import it.unina.informatica.app.ui.screens.SettingsScreen
+import it.unina.informatica.app.ui.screens.showcase.AppShowcaseScreen
 import it.unina.informatica.app.ui.theme.ArchivoFonts
 import it.unina.informatica.app.ui.theme.LocalDesignColors
 
@@ -733,7 +733,7 @@ fun MainAppHost(vm: AppStateViewModel) {
                     }
 
                     OverlayRoute.IntroReplay -> {
-                        IntroShowcaseStep(
+                        AppShowcaseScreen(
                             replayOnly = true,
                             onFinishOrSkip = ::popOverlay,
                         )
