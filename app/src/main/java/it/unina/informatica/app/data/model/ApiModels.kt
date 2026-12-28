@@ -26,6 +26,7 @@ data class ApiHashes(
     val graduationRules: String = "",
     val community: String = "",
     val appRelease: String = "",
+    val tools: String = "",
 )
 
 @Serializable
@@ -37,6 +38,7 @@ data class ApiEndpoints(
     val graduationRules: String = "api/v1/graduation_rules.json",
     val community: String = "api/v1/community.json",
     val appRelease: String = "api/v1/app_release.json",
+    val tools: String = "api/v1/tools.json",
     val statusLive: String = "https://raw.githubusercontent.com/Carloj005/UNINA-INFORMATICA/status-data/dieti_status.json",
     val statusFallback: String = "data/dieti_status.json",
 )
@@ -400,4 +402,22 @@ data class StatusHistoryPointDto(
     val s: String = "unknown",
     val ms: Int = 0,
     val c: Int = 0,
+)
+
+@Serializable
+data class ToolsPayload(
+    val schemaVersion: Int = 1,
+    val tools: List<StudyToolDto> = emptyList(),
+)
+
+@Serializable
+data class StudyToolDto(
+    val id: String = "",
+    val course: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val badge: String = "",
+    val webUrl: String = "",
+    val repoUrl: String = "",
+    val offlineReady: Boolean = true,
 )

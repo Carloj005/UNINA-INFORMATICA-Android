@@ -53,6 +53,7 @@ import it.unina.informatica.app.data.model.ExamRecordBackup
 import it.unina.informatica.app.data.remote.IssuePreset
 import it.unina.informatica.app.data.repository.AppChangelog
 import it.unina.informatica.app.data.repository.CareerCalculator
+import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.PortalDeepLink
 import it.unina.informatica.app.data.repository.ReleaseChangelog
 import it.unina.informatica.app.ui.components.ChangelogPopupDialog
@@ -102,6 +103,7 @@ fun MainAppHost(vm: AppStateViewModel) {
     val graduationRules by vm.graduationRules.collectAsState()
     val community by vm.community.collectAsState()
     val appRelease by vm.appRelease.collectAsState()
+    val toolsPayload by vm.toolsPayload.collectAsState()
     val dietiStatus by vm.dietiStatus.collectAsState()
     val offlineFiles by vm.offlineFiles.collectAsState()
     val favorites by vm.favorites.collectAsState()
@@ -522,11 +524,18 @@ fun MainAppHost(vm: AppStateViewModel) {
                         val courseFiles = remember(allFiles, currentOverlay.course.name) {
                             allFiles.filter { it.course == currentOverlay.course.name }
                         }
+                        val courseTools = remember(toolsPayload, currentOverlay.course.name) {
+                            toolsPayload.tools.filter {
+                                it.course.equals(currentOverlay.course.name, ignoreCase = true) &&
+                                    ContentHelpers.isSafeWebUrl(it.webUrl)
+                            }
+                        }
                         val offlinePaths = remember(offlineFiles) { offlineFiles.map { it.urlPath }.toSet() }
                         CourseDetailScreen(
                             course = currentOverlay.course,
                             files = courseFiles,
                             calendar = calendar,
+                            courseTools = courseTools,
                             passedCourseNames = passedCourseNames,
                             isPinned = currentOverlay.course.name in profile.pinnedCourses,
                             completedChecklist = completedChecklist,

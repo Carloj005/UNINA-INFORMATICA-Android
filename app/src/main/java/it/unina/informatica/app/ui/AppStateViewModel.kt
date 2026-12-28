@@ -26,6 +26,7 @@ import it.unina.informatica.app.data.model.FullTextMatch
 import it.unina.informatica.app.data.model.GraduationRulesPayload
 import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.ThemeMode
+import it.unina.informatica.app.data.model.ToolsPayload
 import it.unina.informatica.app.data.model.UserProfile
 import it.unina.informatica.app.data.remote.FirebaseCloudService
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
@@ -200,6 +201,9 @@ class AppStateViewModel(application: Application) : AndroidViewModel(application
 
     val appRelease: StateFlow<AppReleasePayload> = repo.appReleaseFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppReleasePayload())
+
+    val toolsPayload: StateFlow<ToolsPayload> = repo.toolsPayloadFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ToolsPayload())
 
     val dietiStatus: StateFlow<DietiStatusPayload> = repo.dietiStatusFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, DietiStatusPayload())

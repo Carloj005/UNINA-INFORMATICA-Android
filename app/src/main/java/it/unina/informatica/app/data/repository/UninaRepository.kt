@@ -33,6 +33,7 @@ import it.unina.informatica.app.data.model.GraduationRulesPayload
 import it.unina.informatica.app.data.model.ReadingProgressBackup
 import it.unina.informatica.app.data.model.SchedulePayload
 import it.unina.informatica.app.data.model.StudySessionBackup
+import it.unina.informatica.app.data.model.ToolsPayload
 import it.unina.informatica.app.data.model.UserBackupSnapshot
 import it.unina.informatica.app.data.remote.GitHubOAuthClient
 import it.unina.informatica.app.data.remote.UninaApiClient
@@ -97,6 +98,7 @@ class UninaRepository(
     val graduationRulesFlow: Flow<GraduationRulesPayload> = observeTypedBlob(KEY_GRAD_RULES, GraduationRulesPayload())
     val communityFlow: Flow<CommunityPayload> = observeTypedBlob(KEY_COMMUNITY, CommunityPayload())
     val appReleaseFlow: Flow<AppReleasePayload> = observeTypedBlob(KEY_APP_RELEASE, AppReleasePayload())
+    val toolsPayloadFlow: Flow<ToolsPayload> = observeTypedBlob(KEY_TOOLS, ToolsPayload())
     val dietiStatusFlow: Flow<DietiStatusPayload> = observeTypedBlob(KEY_DIETI_STATUS, DietiStatusPayload())
 
     private inline fun <reified T> observeTypedBlob(key: String, defaultValue: T): Flow<T> =
@@ -166,6 +168,9 @@ class UninaRepository(
         syncBlobIfChanged(KEY_GRAD_RULES, meta.endpoints.graduationRules, meta.hashes.graduationRules, force)
         syncBlobIfChanged(KEY_COMMUNITY, meta.endpoints.community, meta.hashes.community, force)
         syncBlobIfChanged(KEY_APP_RELEASE, meta.endpoints.appRelease, meta.hashes.appRelease, force)
+        if (meta.endpoints.tools.isNotBlank()) {
+            syncBlobIfChanged(KEY_TOOLS, meta.endpoints.tools, meta.hashes.tools, force)
+        }
 
         // 4. Stato live DIETI + Segrepass + Docenti (da status-data, fallback Pages)
         var dietiRecovered = false
@@ -537,6 +542,7 @@ class UninaRepository(
         const val KEY_GRAD_RULES = "graduation_rules"
         const val KEY_COMMUNITY = "community"
         const val KEY_APP_RELEASE = "app_release"
+        const val KEY_TOOLS = "tools"
         const val KEY_DIETI_STATUS = "dieti_status"
     }
 }

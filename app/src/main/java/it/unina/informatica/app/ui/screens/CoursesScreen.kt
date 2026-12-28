@@ -71,6 +71,7 @@ import it.unina.informatica.app.BuildConfig
 import it.unina.informatica.app.data.model.CalendarPayload
 import it.unina.informatica.app.data.model.CatalogFile
 import it.unina.informatica.app.data.model.CourseDto
+import it.unina.informatica.app.data.model.StudyToolDto
 import it.unina.informatica.app.data.repository.CareerCalculator
 import it.unina.informatica.app.data.repository.ContentHelpers
 import it.unina.informatica.app.data.repository.ExamRegolamentoFilter
@@ -267,6 +268,7 @@ fun CourseDetailScreen(
     course: CourseDto,
     files: List<CatalogFile>,
     calendar: CalendarPayload,
+    courseTools: List<StudyToolDto> = emptyList(),
     passedCourseNames: Set<String>,
     isPinned: Boolean,
     completedChecklist: Set<String>,
@@ -542,6 +544,17 @@ fun CourseDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        courseTools.forEach { tool ->
+                            if (ContentHelpers.isSafeWebUrl(tool.webUrl)) {
+                                UninaActionPill(
+                                    text = "Apri Suite Interattiva",
+                                    icon = Icons.Rounded.School,
+                                    onClick = {
+                                        SystemIntents.openCustomTab(context, tool.webUrl)
+                                    },
+                                )
+                            }
+                        }
                         if (course.urlPath.isNotBlank()) {
                             UninaActionPill(
                                 text = "Apri su GitHub",
