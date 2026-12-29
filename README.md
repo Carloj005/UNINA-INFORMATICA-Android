@@ -1,6 +1,6 @@
-# UNINA Informatica — App Android Nativa
+# NeaCode — App Android Nativa
 
-App Android nativa (**Kotlin + Jetpack Compose + Material 3**) per gli studenti di Informatica dell'Università degli Studi di Napoli Federico II, alimentata a **costo server zero** dal feed statico `api/v1/` pubblicato su GitHub Pages dal repository [Carloj005/UNINA-INFORMATICA](https://github.com/Carloj005/UNINA-INFORMATICA).
+App Android nativa (**Kotlin + Jetpack Compose + Material 3**) della community studentesca per gli studenti di Informatica a Napoli, alimentata a **costo server zero** dal feed statico `api/v1/` pubblicato su GitHub Pages dal repository [Carloj005/UNINA-INFORMATICA](https://github.com/Carloj005/UNINA-INFORMATICA).
 
 ## Funzionalità Principali
 

@@ -312,7 +312,7 @@ object CareerCalculator {
             GraduationTimeline.BEYOND_4_YEARS -> "oltre 4 anni"
         }
         return buildString {
-            appendLine("Libretto UNINA Informatica")
+            appendLine("Libretto NeaCode")
             appendLine("Esami superati: ${summary.passedExamsCount}")
             appendLine("CFU: ${summary.totalPassedCfu} / ${rules.totalCfuRequired}")
             appendLine("Media ponderata: ${fmt2(summary.weightedAverage30)} / 30 (aritmetica: ${fmt2(summary.arithmeticAverage30)})")

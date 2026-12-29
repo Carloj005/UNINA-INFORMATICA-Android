@@ -139,7 +139,7 @@ class GitHubOAuthClient(
         backupJson: String,
     ): String = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
-            put("description", "UNINA Informatica App - Backup privato libretto e progressi")
+            put("description", "NeaCode - Backup privato libretto e progressi")
             put("public", false)
             put(
                 "files",

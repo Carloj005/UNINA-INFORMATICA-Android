@@ -211,7 +211,7 @@ fun CareerScreen(
                                 timeline = timeline,
                             )
                             if (summaryText.isNotBlank()) {
-                                SystemIntents.shareText(context, "Libretto UNINA Informatica", summaryText)
+                                SystemIntents.shareText(context, "Libretto NeaCode", summaryText)
                             }
                         },
                         modifier = Modifier.size(48.dp),

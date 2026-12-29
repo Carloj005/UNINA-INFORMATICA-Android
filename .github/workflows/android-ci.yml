@@ -49,7 +49,7 @@ jobs:
       - name: Upload Debug APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: unina-informatica-debug-apks
+          name: neacode-debug-apks
           path: app/build/outputs/apk/*/debug/*.apk
 
       - name: Decode Release Keystore (if configured on tag)
@@ -91,7 +91,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
-          name: unina-informatica-play-aab-${{ github.ref_name }}
+          name: neacode-play-aab-${{ github.ref_name }}
           path: |
             app/build/outputs/bundle/playRelease/*.aab
             app/build/outputs/mapping/playRelease/mapping.txt
@@ -102,16 +102,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK_PATH=$(ls app/build/outputs/apk/github/release/*.apk | head -n 1)
-          OUT_NAME="UNINA-INFORMATICA-${GITHUB_REF_NAME}.apk"
+          OUT_NAME="NeaCode-${GITHUB_REF_NAME}.apk"
           cp "$APK_PATH" "$OUT_NAME"
           SHA256=$(sha256sum "$OUT_NAME" | awk '{print $1}')
           VCODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+')
           if [[ "$GITHUB_REF_NAME" == *beta* ]]; then
-            TITLE="UNINA Informatica ${GITHUB_REF_NAME} (Beta Pubblica)"
-            NOTES=$(printf "⚠️ **Versione Beta Pubblica** dell'app Android nativa **UNINA Informatica** (per studenti tester).\n\nAiutaci a migliorarla segnalando bug o idee direttamente dall'app (**Hub → Community**) oppure aprendo una Issue qui.\n\n- versionCode: \`%s\`\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$VCODE" "$SHA256")
+            TITLE="NeaCode ${GITHUB_REF_NAME} (Beta Pubblica)"
+            NOTES=$(printf "⚠️ **Versione Beta Pubblica** di **NeaCode** — app Android open-source per studenti di Informatica a Napoli.\n\nAiutaci a migliorarla segnalando bug o idee direttamente dall'app (**Hub → Community**) oppure aprendo una Issue qui.\n\n- versionCode: \`%s\`\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$VCODE" "$SHA256")
           else
-            TITLE="UNINA Informatica ${GITHUB_REF_NAME}"
-            NOTES=$(printf "Release %s dell'app Android nativa UNINA Informatica.\n\n- versionCode: \`%s\`\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$GITHUB_REF_NAME" "$VCODE" "$SHA256")
+            TITLE="NeaCode ${GITHUB_REF_NAME}"
+            NOTES=$(printf "Release %s di **NeaCode** — app Android open-source per studenti di Informatica a Napoli.\n\n- versionCode: \`%s\`\n- sha256: \`%s\`\n- Compatibile con Android 8.0+ (API 26+)" "$GITHUB_REF_NAME" "$VCODE" "$SHA256")
           fi
           gh release create "$GITHUB_REF_NAME" "$OUT_NAME" \
             --title "$TITLE" \

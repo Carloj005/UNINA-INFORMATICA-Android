@@ -1,6 +1,6 @@
 # Configurazione Firebase (Piano Gratuito Spark — 0 € garantiti)
 
-Questa cartella contiene la configurazione Cloud Firestore per la sincronizzazione cloud dell'account Google in **UNINA Informatica Android**.
+Questa cartella contiene la configurazione Cloud Firestore per la sincronizzazione cloud dell'account Google in **NeaCode (Android)**.
 
 ## Perché rimane al 100% nel piano gratuito Spark (senza carta di credito)
 
@@ -34,8 +34,8 @@ Questa cartella contiene la configurazione Cloud Firestore per la sincronizzazio
 
 5. **Registra le app Android e gli SHA-1 / SHA-256**
    - In **Impostazioni progetto → Le tue app → Aggiungi app Android**:
-     - App produzione: package `it.unina.informatica.app`
-     - App debug (opzionale per test locali): package `it.unina.informatica.app.debug`
+     - App produzione: package `io.github.carloj005.neacode`
+     - App debug (opzionale per test locali): package `io.github.carloj005.neacode.debug`
    - Aggiungi le impronte **SHA-1** e **SHA-256**:
      - Keystore debug locale: `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`
      - Keystore release locale / upload key: `keytool -list -v -keystore <tuo-release.jks> -alias <alias>`

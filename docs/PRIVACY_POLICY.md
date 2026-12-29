@@ -1,6 +1,6 @@
-# Informativa sulla Privacy e Cancellazione Dati — UNINA Informatica (Android)
+# Informativa sulla Privacy e Cancellazione Dati — NeaCode (Android)
 
-**Ultimo aggiornamento**: 27 dicembre 2026  
+**Ultimo aggiornamento**: 29 dicembre 2026  
 **Sviluppatore / Referente**: Carlo De Gregorio (`Carloj005`)  
 **Repository ufficiale**: https://github.com/Carloj005/UNINA-INFORMATICA-Android  
 **Contatto**: tramite GitHub Issues su https://github.com/Carloj005/UNINA-INFORMATICA-Android/issues
@@ -9,7 +9,7 @@
 
 ## 1. Principio generale: i tuoi dati restano sul telefono
 
-L'app **UNINA Informatica** funziona completamente in **modalità Account Locale** senza alcuna registrazione. In modalità locale tutti i tuoi dati (anno, canale, corsi fissati, appelli salvati, voti del libretto, checklist studio, preferiti, cronologia lettura, sessioni Pomodoro e progressi flashcard) restano memorizzati esclusivamente sul tuo dispositivo.
+L'app **NeaCode** (app indipendente della community studentesca di Informatica a Napoli) funziona completamente in **modalità Account Locale** senza alcuna registrazione. In modalità locale tutti i tuoi dati (anno, canale, corsi fissati, appelli salvati, voti del libretto, checklist studio, preferiti, cronologia lettura, sessioni Pomodoro e progressi flashcard) restano memorizzati esclusivamente sul tuo dispositivo.
 
 ## 2. Dati raccolti solo se scegli di collegare un account cloud
 

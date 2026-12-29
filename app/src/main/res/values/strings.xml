@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">UNINA Informatica</string>
-    <string name="widget_next_exam_label">UNINA • Prossimo Esame</string>
-    <string name="widget_today_label">UNINA • Lezioni di Oggi</string>
+    <string name="app_name">NeaCode</string>
+    <string name="widget_next_exam_label">NeaCode • Prossimo Esame</string>
+    <string name="widget_today_label">NeaCode • Lezioni di Oggi</string>
     <string name="shortcut_search_short">Cerca file</string>
     <string name="shortcut_search_long">Cerca slide e appunti</string>
     <string name="shortcut_agenda_short">Agenda</string>

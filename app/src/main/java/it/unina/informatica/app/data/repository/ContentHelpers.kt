@@ -968,7 +968,7 @@ object ContentHelpers {
         val dateFmt = DateTimeFormatter.BASIC_ISO_DATE
         val dtStamp = "${today.format(dateFmt)}T080000Z"
         val calName = buildString {
-            append("Orario UNINA Informatica - ${year}° Anno $channel")
+            append("Orario NeaCode - ${year}° Anno $channel")
             if (academicYear.isNotBlank()) append(" ($academicYear)")
         }
 
@@ -979,7 +979,7 @@ object ContentHelpers {
 
         appendLineCrlf("BEGIN:VCALENDAR")
         appendLineCrlf("VERSION:2.0")
-        appendLineCrlf("PRODID:-//UNINA Informatica//Orario Lezioni//IT")
+        appendLineCrlf("PRODID:-//NeaCode//Orario Lezioni//IT")
         appendLineCrlf("CALSCALE:GREGORIAN")
         appendLineCrlf("METHOD:PUBLISH")
         appendLineCrlf("X-WR-CALNAME:${escapeIcsText(calName)}")
@@ -1070,10 +1070,10 @@ object ContentHelpers {
 
         appendLineCrlf("BEGIN:VCALENDAR")
         appendLineCrlf("VERSION:2.0")
-        appendLineCrlf("PRODID:-//UNINA Informatica//Appelli Esami//IT")
+        appendLineCrlf("PRODID:-//NeaCode//Appelli Esami//IT")
         appendLineCrlf("CALSCALE:GREGORIAN")
         appendLineCrlf("METHOD:PUBLISH")
-        appendLineCrlf("X-WR-CALNAME:Appelli salvati UNINA Informatica")
+        appendLineCrlf("X-WR-CALNAME:Appelli salvati NeaCode")
         appendLineCrlf("X-WR-TIMEZONE:Europe/Rome")
 
         futurePairs.forEach { (entry, date, localDate) ->

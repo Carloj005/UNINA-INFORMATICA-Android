@@ -296,9 +296,9 @@ fun AgendaScreen(
         SystemIntents.exportIcsFile(
             context = context,
             icsContent = savedExamsIcs,
-            fileName = "appelli-unina-informatica.ics",
+            fileName = "appelli-neacode.ics",
             chooserTitle = "Esporta appelli salvati (.ics)",
-            subject = "Appelli salvati UNINA Informatica",
+            subject = "Appelli salvati NeaCode",
         )
     }
 

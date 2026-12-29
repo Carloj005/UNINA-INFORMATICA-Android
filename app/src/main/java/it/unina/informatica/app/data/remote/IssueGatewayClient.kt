@@ -547,7 +547,7 @@ class IssueGatewayClient(
 
             appendLine()
             appendLine("---")
-            appendLine("_Inviata dall'app Android UNINA Informatica._")
+            appendLine("_Inviata dall'app Android NeaCode._")
         }
     }
 }

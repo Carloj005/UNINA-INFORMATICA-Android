@@ -2,7 +2,7 @@
   "auth": {
     "providers": {
       "googleSignIn": {
-        "oAuthBrandDisplayName": "UNINA Informatica",
+        "oAuthBrandDisplayName": "NeaCode",
         "supportEmail": "carlodegregorio05@gmail.com",
         "authorizedRedirectUris": [
           "https://unina-informatica-c005.firebaseapp.com/__/auth/handler"

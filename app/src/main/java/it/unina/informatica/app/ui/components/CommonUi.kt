@@ -295,14 +295,14 @@ object SystemIntents {
     fun exportWeeklyScheduleIcs(
         context: Context,
         icsContent: String,
-        fileName: String = "orario-unina.ics",
+        fileName: String = "orario-neacode.ics",
     ) {
         exportIcsFile(
             context = context,
             icsContent = icsContent,
             fileName = fileName,
             chooserTitle = "Esporta orario (.ics)",
-            subject = "Orario lezioni UNINA Informatica",
+            subject = "Orario lezioni NeaCode",
         )
     }
 
@@ -1889,7 +1889,7 @@ fun SelectiveGitCloneSheet(
                     onClick = {
                         SystemIntents.shareText(
                             context,
-                            "Comandi Git UNINA Informatica",
+                            "Comandi Git NeaCode",
                             commandText,
                         )
                     },

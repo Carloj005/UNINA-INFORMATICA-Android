@@ -173,7 +173,7 @@ fun OnboardingScreen(
                     Spacer(Modifier.height(14.dp))
                 }
                 Text(
-                    text = "UNINA Informatica",
+                    text = "NeaCode",
                     fontFamily = ArchivoFonts.displayWide,
                     fontWeight = FontWeight.Bold,
                     fontSize = 29.sp,

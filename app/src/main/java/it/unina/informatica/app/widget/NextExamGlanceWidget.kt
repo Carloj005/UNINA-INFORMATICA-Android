@@ -95,7 +95,7 @@ class NextExamGlanceWidget : GlanceAppWidget() {
                     badge = countdownBadge,
                     title = nextTitle,
                     subtitle = nextSubtitle,
-                    footer = pinnedLine.ifBlank { "UNINA Informatica • Tocca per aprire" },
+                    footer = pinnedLine.ifBlank { "NeaCode • Tocca per aprire" },
                     onClickIntent = openAgendaIntent,
                 )
             }

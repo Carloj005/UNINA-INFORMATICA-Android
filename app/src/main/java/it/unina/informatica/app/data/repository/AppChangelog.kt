@@ -18,6 +18,21 @@ data class ReleaseChangelog(
 object AppChangelog {
 
     private val CURATED: Map<Int, ReleaseChangelog> = mapOf(
+        10400 to ReleaseChangelog(
+            versionCode = 10400,
+            versionName = "1.4.0",
+            subtitle = "Nuova identità indipendente NeaCode (io.github.carloj005.neacode) per il debutto su Google Play",
+            highlights = listOf(
+                ChangelogHighlight(
+                    title = "L'app diventa NeaCode",
+                    detail = "Nuovo nome e pacchetto indipendente (io.github.carloj005.neacode) dedicati alla community studentesca di Informatica a Napoli, pronti per la pubblicazione sul Google Play Store senza conflitti di marchio.",
+                ),
+                ChangelogHighlight(
+                    title = "Stessi dati, sync cloud e archivio completo",
+                    detail = "Restano invariati l'accesso a oltre 1.400 file dell'archivio, orario live, appelli DIETI, BDD Esame 30L Suite, mappe MSA/Via Claudio e la sincronizzazione gratuita con Google o GitHub.",
+                ),
+            ),
+        ),
         10302 to ReleaseChangelog(
             versionCode = 10302,
             versionName = "1.3.2",

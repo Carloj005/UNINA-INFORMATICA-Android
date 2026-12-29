@@ -122,7 +122,7 @@ class UninaApp : Application() {
     }
 
     companion object {
-        const val ACTION_SHORTCUT = "it.unina.informatica.app.ACTION_SHORTCUT"
+        const val ACTION_SHORTCUT = "io.github.carloj005.neacode.ACTION_SHORTCUT"
         const val EXTRA_DESTINATION = "destination"
     }
 }

@@ -7,8 +7,8 @@
         android:shortcutShortLabel="@string/shortcut_search_short"
         android:shortcutLongLabel="@string/shortcut_search_long">
         <intent
-            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
-            android:targetPackage="it.unina.informatica.app"
+            android:action="io.github.carloj005.neacode.ACTION_SHORTCUT"
+            android:targetPackage="io.github.carloj005.neacode"
             android:targetClass="it.unina.informatica.app.MainActivity">
             <extra android:name="destination" android:value="archive" />
         </intent>
@@ -20,8 +20,8 @@
         android:shortcutShortLabel="@string/shortcut_agenda_short"
         android:shortcutLongLabel="@string/shortcut_agenda_long">
         <intent
-            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
-            android:targetPackage="it.unina.informatica.app"
+            android:action="io.github.carloj005.neacode.ACTION_SHORTCUT"
+            android:targetPackage="io.github.carloj005.neacode"
             android:targetClass="it.unina.informatica.app.MainActivity">
             <extra android:name="destination" android:value="agenda" />
         </intent>
@@ -33,8 +33,8 @@
         android:shortcutShortLabel="@string/shortcut_maps_short"
         android:shortcutLongLabel="@string/shortcut_maps_long">
         <intent
-            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
-            android:targetPackage="it.unina.informatica.app"
+            android:action="io.github.carloj005.neacode.ACTION_SHORTCUT"
+            android:targetPackage="io.github.carloj005.neacode"
             android:targetClass="it.unina.informatica.app.MainActivity">
             <extra android:name="destination" android:value="maps" />
         </intent>
@@ -46,8 +46,8 @@
         android:shortcutShortLabel="@string/shortcut_career_short"
         android:shortcutLongLabel="@string/shortcut_career_long">
         <intent
-            android:action="it.unina.informatica.app.ACTION_SHORTCUT"
-            android:targetPackage="it.unina.informatica.app"
+            android:action="io.github.carloj005.neacode.ACTION_SHORTCUT"
+            android:targetPackage="io.github.carloj005.neacode"
             android:targetClass="it.unina.informatica.app.MainActivity">
             <extra android:name="destination" android:value="career" />
         </intent>
